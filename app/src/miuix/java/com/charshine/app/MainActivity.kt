@@ -155,7 +155,20 @@ private fun CharShineMiuix() {
     val customFontFile = remember { File(ctx.filesDir, "glyphs/custom.ttf") }
     var customCps by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var customEntry by remember { mutableStateOf<FontStore.FontEntry?>(null) }
+    var customOwners by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var glyphTick by remember { mutableStateOf(0) }
+
+    fun setGlyphOwner(cp: Int, fontId: String) {
+        val m = HashMap(customOwners)
+        m[cp] = fontId
+        customOwners = m
+        val sb = StringBuilder()
+        for ((k, v) in m) {
+            if (sb.isNotEmpty()) sb.append("\n")
+            sb.append(k.toString(16)).append(':').append(v)
+        }
+        prefs.edit().putString("cg_owner", sb.toString()).apply()
+    }
     var input by remember { mutableStateOf("U+E411") }
     var mode by remember { mutableStateOf(0) }
     val fontStore = remember { FontStore(ctx) }
@@ -265,6 +278,15 @@ private fun CharShineMiuix() {
         customCps = keys
         customEntry = if (keys.isEmpty()) null
         else FontStore.FontEntry("file:${customFontFile.absolutePath}", "手绘", file = customFontFile)
+        val om = HashMap<Int, String>()
+        for (line in (prefs.getString("cg_owner", "") ?: "").split("\n")) {
+            if (line.isBlank()) continue
+            val i = line.indexOf(':')
+            if (i <= 0) continue
+            val cp = line.substring(0, i).toIntOrNull(16) ?: continue
+            om[cp] = line.substring(i + 1)
+        }
+        customOwners = om
     }
 
     CompositionLocalProvider(LocalSquircleEnabled provides false) {
@@ -287,6 +309,7 @@ private fun CharShineMiuix() {
                                 fontStore = fontStore, onPickFont = { fontPicker.launch(arrayOf("*/*")) },
                                 customCps = customCps,
                                 customEntry = customEntry,
+                                customOwners = customOwners,
                                 onUse = { cp -> useCode(cp) },
                             )
                             1 -> MiuixHistoryPage(
@@ -314,6 +337,8 @@ private fun CharShineMiuix() {
                                 fontStore = fontStore,
                                 customCps = customCps,
                                 customEntry = customEntry,
+                                customOwners = customOwners,
+                                onGlyphOwner = { cp -> setGlyphOwner(cp, cmapFont?.id ?: "") },
                                 onGlyphsChanged = { glyphTick++ },
                                 onBack = { page = 2 },
                             )
@@ -385,11 +410,17 @@ private fun MiuixMainPage(
     onPickFont: () -> Unit,
     customCps: Set<Int>,
     customEntry: FontStore.FontEntry?,
+    customOwners: Map<Int, String>,
     onUse: (Int) -> Unit,
 ) {
     val c = MiuixTheme.colorScheme
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val previewFontId = fonts.getOrNull(fontIndex)?.id
+    // 只显示属于当前预览字体的自绘/拼字（旧数据没有 owner 的当通配）
+    val myCustomCps = remember(customCps, customOwners, previewFontId) {
+        customCps.filter { customOwners[it] == null || customOwners[it] == previewFontId }.toSet()
+    }
 
     fun copyText(s: String, cp: Int) {
         clipboard.setText(AnnotatedString(s))
@@ -453,13 +484,13 @@ private fun MiuixMainPage(
                     fonts = fonts,
                     fontIndex = fontIndex,
                     fontStore = fontStore,
-                    customFont = if (codes[0] in customCps) customEntry else null,
+                    customFont = if (codes[0] in myCustomCps) customEntry else null,
                     onCopy = { cp -> copyText(UnicodeInfo.textOf(cp), cp) },
                     onCopyCode = { cp -> copyText(UnicodeInfo.formatCp(cp), cp) },
                 )
                 codes.size > 1 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     codes.forEach { cp ->
-                        val f = if (cp in customCps) customEntry else singleFont
+                        val f = if (cp in myCustomCps) customEntry else singleFont
                         MiuixSmallResult(cp, fontStore, f) { x -> copyText(UnicodeInfo.textOf(x), x) }
                     }
                 }
@@ -471,7 +502,7 @@ private fun MiuixMainPage(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     cps.forEach { cp ->
-                        val f = if (cp in customCps) customEntry else singleFont
+                        val f = if (cp in myCustomCps) customEntry else singleFont
                         MiuixSmallResult(cp, fontStore, f) { x -> copyText(UnicodeInfo.formatCp(x), x) }
                     }
                 }
@@ -1145,6 +1176,8 @@ private fun MiuixCharMapPage(
     fontStore: FontStore,
     customCps: Set<Int>,
     customEntry: FontStore.FontEntry?,
+    customOwners: Map<Int, String>,
+    onGlyphOwner: (Int) -> Unit,
     onGlyphsChanged: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -1179,7 +1212,10 @@ private fun MiuixCharMapPage(
             gapPx = with(density) { 8.dp.roundToPx() },
         )
     }
-    // 手绘/拼字字形库：不是“字体”，只是一个内部文件；会合并显示在当前字符表的分区里
+    // 手绘/拼字字形库：不是“字体”，只是一个内部文件；只合并属于当前字体的那些字
+    val myCustomCps = remember(customCps, customOwners, font?.id) {
+        customCps.filter { customOwners[it] == null || customOwners[it] == font?.id }.toSet()
+    }
     val customFontFile = remember { File(ctx.filesDir, "glyphs/custom.ttf") }
     val tf = remember(font?.id) { fontStore.typeface(font) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("font/ttf")) { uri ->
@@ -1208,20 +1244,21 @@ private fun MiuixCharMapPage(
             Toast.makeText(ctx, "已写入字符表：${UnicodeInfo.formatCp(cp)}（手绘/拼字 ${merged.size} 个）", Toast.LENGTH_SHORT).show()
             query = ""
             blockIdx = 0
+            onGlyphOwner(cp)
             onGlyphsChanged()
         } catch (t: Throwable) {
             Toast.makeText(ctx, "写入失败：${t.message}", Toast.LENGTH_SHORT).show()
         }
     }
 
-    LaunchedEffect(font?.id, customCps) {
+    LaunchedEffect(font?.id, myCustomCps) {
         if (font == null) {
             blocks = emptyList()
             total = 0
             return@LaunchedEffect
         }
         val list = withContext(Dispatchers.IO) { FontCmap.readCodePoints(ctx, font) }
-        val union = if (customCps.isEmpty()) list else (list + customCps).distinct().sorted()
+        val union = if (myCustomCps.isEmpty()) list else (list + myCustomCps).distinct().sorted()
         total = union.size
         blocks = groupByBlocks(union)
     }
@@ -1398,7 +1435,7 @@ private fun MiuixCharMapPage(
                             }
                         }
                         items(bc.cps) { cp ->
-                            val isCustom = cp in customCps
+                            val isCustom = cp in myCustomCps
                             CharMapRow(cp, if (isCustom) customEntry else font, isCustom, fontStore)
                         }
                     }

@@ -38,6 +38,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -1220,6 +1221,7 @@ private fun MiuixCharMapPage(
             gapPx = with(density) { 8.dp.roundToPx() },
         )
     }
+    val clipboard = LocalClipboardManager.current
     // 手绘/拼字字形库：不是“字体”，只是一个内部文件；只合并属于当前字体的那些字
     val myCustomCps = remember(customCps, customOwners, font?.id) {
         customCps.filter { customOwners[it] == null || customOwners[it] == font?.id }.toSet()
@@ -1447,7 +1449,20 @@ private fun MiuixCharMapPage(
                         }
                         items(bc.cps) { cp ->
                             val isCustom = cp in myCustomCps
-                            CharMapRow(cp, if (isCustom) customEntry else font, isCustom, fontStore)
+                            CharMapRow(
+                                cp = cp,
+                                font = if (isCustom) customEntry else font,
+                                isCustom = isCustom,
+                                fontStore = fontStore,
+                                onCopyChar = {
+                                    clipboard.setText(AnnotatedString(UnicodeInfo.textOf(cp)))
+                                    Toast.makeText(ctx, "已复制字符 ${UnicodeInfo.formatCp(cp)}", Toast.LENGTH_SHORT).show()
+                                },
+                                onCopyCode = {
+                                    clipboard.setText(AnnotatedString(UnicodeInfo.formatCp(cp)))
+                                    Toast.makeText(ctx, "已复制码位 ${UnicodeInfo.formatCp(cp)}", Toast.LENGTH_SHORT).show()
+                                },
+                            )
                         }
                     }
                 }
@@ -1485,41 +1500,76 @@ private fun MiuixCharMapPage(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CharMapRow(cp: Int, font: FontStore.FontEntry?, isCustom: Boolean, fontStore: FontStore) {
+private fun CharMapRow(
+    cp: Int,
+    font: FontStore.FontEntry?,
+    isCustom: Boolean,
+    fontStore: FontStore,
+    onCopyChar: () -> Unit,
+    onCopyCode: () -> Unit,
+) {
     val c = MiuixTheme.colorScheme
     val fontName = remember(cp) { UnicodeInfo.info(cp).name }
     val name = if (isCustom) "手绘字 · $fontName" else fontName
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceContainerHigh),
-            contentAlignment = Alignment.Center,
+    var menu by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val pos = remember(density) {
+        RightPanelPositionProvider(
+            marginPx = with(density) { 16.dp.roundToPx() },
+            gapPx = with(density) { 8.dp.roundToPx() },
+        )
+    }
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .combinedClickable(onClick = {}, onLongClick = { menu = true })
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            CharGlyphView(UnicodeInfo.textOf(cp), font, fontStore, Modifier.fillMaxSize(), c.onSurface, 18f, autoSize = false)
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                CharGlyphView(UnicodeInfo.textOf(cp), font, fontStore, Modifier.fillMaxSize(), c.onSurface, 18f, autoSize = false)
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                UnicodeInfo.formatCp(cp),
+                fontSize = 14.sp,
+                fontFamily = FontFamily.Monospace,
+                color = c.onSurface,
+                modifier = Modifier.widthIn(min = 74.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                name,
+                fontSize = 11.sp,
+                color = c.onBackgroundVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            UnicodeInfo.formatCp(cp),
-            fontSize = 14.sp,
-            fontFamily = FontFamily.Monospace,
-            color = c.onSurface,
-            modifier = Modifier.widthIn(min = 74.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            name,
-            fontSize = 11.sp,
-            color = c.onBackgroundVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        if (menu) {
+            Popup(
+                popupPositionProvider = pos,
+                onDismissRequest = { menu = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                MiuixDropdownPanel(
+                    labels = listOf("复制字符", "复制 " + UnicodeInfo.formatCp(cp)),
+                    selectedIndex = -1,
+                    onSelect = { i ->
+                        menu = false
+                        if (i == 0) onCopyChar() else onCopyCode()
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -1878,25 +1928,41 @@ private fun ImageCharDialog(
     var img by remember { mutableStateOf<ImageGlyph.Img?>(null) }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var contours by remember { mutableStateOf<List<List<GlyphPoint>>>(emptyList()) }
+    var srcBmp by remember { mutableStateOf<Bitmap?>(null) }
+    var inverted by remember { mutableStateOf(false) }
+
+    fun applyBinarize(bmp: Bitmap, inv: Boolean) {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                try {
+                    val im = ImageGlyph.binarize(bmp, 96, inv)
+                    Triple(im, ImageGlyph.previewBitmap(im), ImageGlyph.toContours(im))
+                } catch (t: Throwable) {
+                    null
+                }
+            }
+            if (r != null) {
+                img = r.first
+                preview = r.second
+                contours = r.third
+            }
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
-                val r = withContext(Dispatchers.IO) {
+                val bmp = withContext(Dispatchers.IO) {
                     try {
-                        val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                        if (bmp != null) {
-                            val im = ImageGlyph.binarize(bmp)
-                            Triple(im, ImageGlyph.previewBitmap(im), ImageGlyph.toContours(im))
-                        } else null
+                        ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
                     } catch (t: Throwable) {
                         null
                     }
                 }
-                if (r != null) {
-                    img = r.first
-                    preview = r.second
-                    contours = r.third
+                if (bmp != null) {
+                    srcBmp = bmp
+                    inverted = false
+                    applyBinarize(bmp, false)
                 } else {
                     Toast.makeText(ctx, "读不出这张图片", Toast.LENGTH_SHORT).show()
                 }
@@ -1951,7 +2017,22 @@ private fun ImageCharDialog(
                         color = c.onBackgroundVariant,
                     )
                     Spacer(Modifier.height(6.dp))
-                    Button(onClick = { picker.launch(arrayOf("image/*")) }) { Text("选择图片") }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(onClick = { picker.launch(arrayOf("image/*")) }) { Text("选择图片") }
+                        TextButton(
+                            text = if (inverted) "反色：开" else "反色：关",
+                            onClick = {
+                                val b = srcBmp
+                                if (b != null) {
+                                    inverted = !inverted
+                                    applyBinarize(b, inverted)
+                                }
+                            },
+                        )
+                    }
                     Spacer(Modifier.height(6.dp))
                     TextField(
                         value = cpText,

@@ -7,8 +7,8 @@ object ImageGlyph {
 
     data class Img(val w: Int, val h: Int, val ink: BooleanArray)
 
-    /** 等比缩小到 maxSize 以内并二值化（黑 = 笔画） */
-    fun binarize(src: Bitmap, maxSize: Int = 96): Img {
+    /** 等比缩小到 maxSize 以内并二值化（黑 = 笔画）。自动判断深底/浅底、透明底；invert 可手动反色 */
+    fun binarize(src: Bitmap, maxSize: Int = 96, invert: Boolean = false): Img {
         val sw = src.width
         val sh = src.height
         if (sw <= 0 || sh <= 0) return Img(0, 0, BooleanArray(0))
@@ -18,15 +18,61 @@ object ImageGlyph {
         val scaled = if (w == sw && h == sh) src else Bitmap.createScaledBitmap(src, w, h, true)
         val px = IntArray(w * h)
         scaled.getPixels(px, 0, w, 0, 0, w, h)
-        val ink = BooleanArray(w * h)
+
+        var hasTransparent = false
+        val gray = IntArray(w * h)
         for (i in px.indices) {
             val p = px[i]
             val a = (p ushr 24) and 0xFF
+            if (a < 128) hasTransparent = true
             val r = (p ushr 16) and 0xFF
             val g = (p ushr 8) and 0xFF
             val b = p and 0xFF
-            val gray = (r * 299 + g * 587 + b * 114) / 1000
-            ink[i] = a >= 128 && gray < 128
+            gray[i] = (r * 299 + g * 587 + b * 114) / 1000
+        }
+
+        val ink = BooleanArray(w * h)
+        if (hasTransparent) {
+            // 透明底：用 alpha 当笔画
+            for (i in px.indices) ink[i] = ((px[i] ushr 24) and 0xFF) >= 128
+        } else {
+            // 不透明：Otsu 求阈值 + 看边框（背景）亮暗决定哪边是笔画
+            val hist = IntArray(256)
+            for (g in gray) hist[g]++
+            var total = w * h
+            var sum = 0.0
+            for (i in 0 until 256) sum += i.toDouble() * hist[i]
+            var sumB = 0.0
+            var wB = 0
+            var best = -1.0
+            var threshold = 128
+            for (t in 0 until 256) {
+                wB += hist[t]
+                if (wB == 0) continue
+                val wF = total - wB
+                if (wF == 0) break
+                sumB += t.toDouble() * hist[t]
+                val mB = sumB / wB
+                val mF = (sum - sumB) / wF
+                val between = wB.toDouble() * wF * (mB - mF) * (mB - mF)
+                if (between > best) {
+                    best = between
+                    threshold = t
+                }
+            }
+            // 少数类当笔画：白底黑字 → 暗的少；蓝/黑底白字 → 亮的少
+            var dark = 0
+            var bright = 0
+            for (i in gray.indices) {
+                if (gray[i] < threshold) dark++ else bright++
+            }
+            val brightIsInk = bright < dark
+            for (i in gray.indices) {
+                ink[i] = if (brightIsInk) gray[i] > threshold else gray[i] < threshold
+            }
+        }
+        if (invert) {
+            for (i in ink.indices) ink[i] = !ink[i]
         }
         return Img(w, h, ink)
     }

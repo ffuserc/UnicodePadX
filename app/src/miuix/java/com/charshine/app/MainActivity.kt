@@ -1056,6 +1056,25 @@ private fun MiuixSettingsPage(
                         Text("b23.tv/bCnyIel", fontSize = 11.sp, color = c.onBackgroundVariant)
                     }
                 }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable {
+                            try {
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://v.douyin.com/o76jULdEYKw/")))
+                            } catch (t: Throwable) {
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DouyinIcon(c.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("抖音", fontSize = 15.sp, color = c.onSurface)
+                        Text("v.douyin.com/o76jULdEYKw/", fontSize = 11.sp, color = c.onBackgroundVariant)
+                    }
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -2418,6 +2437,21 @@ private fun NavTabIcon(index: Int, tint: Color) {
                 drawCircle(tint, radius = w * 0.15f, center = Offset(cx, cy), style = Stroke(width = st * 0.9f))
             }
         }
+    }
+}
+
+@Composable
+private fun DouyinIcon(tint: Color) {
+    Canvas(Modifier.size(24.dp)) {
+        val w = size.width
+        val h = size.height
+        val st = w * 0.085f
+        // 音符「♪」造型：竖杆 + 顶部横折 + 下方圆点
+        drawLine(tint, Offset(w * 0.62f, h * 0.16f), Offset(w * 0.62f, h * 0.66f), st, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.62f, h * 0.16f), Offset(w * 0.8f, h * 0.16f), st, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.8f, h * 0.16f), Offset(w * 0.8f, h * 0.3f), st, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.62f, h * 0.3f), Offset(w * 0.34f, h * 0.3f), st, StrokeCap.Round)
+        drawCircle(tint, radius = w * 0.14f, center = Offset(w * 0.42f, h * 0.72f), style = Stroke(width = st))
     }
 }
 

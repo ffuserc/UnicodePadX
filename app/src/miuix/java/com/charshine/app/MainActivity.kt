@@ -1,6 +1,8 @@
 package com.charshine.app
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.content.Context
 import android.content.Intent
@@ -31,6 +33,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,12 +84,14 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1191,6 +1196,7 @@ private fun MiuixCharMapPage(
     var blockIdx by remember { mutableStateOf(0) }
     var showCreate by remember { mutableStateOf(false) }
     var showCombine by remember { mutableStateOf(false) }
+    var showImage by remember { mutableStateOf(false) }
 
     // 分区下拉的展开/收起动画
     var blockShown by remember { mutableStateOf(false) }
@@ -1392,10 +1398,13 @@ private fun MiuixCharMapPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Button(onClick = { showCreate = true }, modifier = Modifier.weight(1f)) {
-                    Text("自己创字（手绘）")
+                    Text("手绘", fontSize = 12.sp)
                 }
                 Button(onClick = { showCombine = true }, modifier = Modifier.weight(1f)) {
-                    Text("部件拼字")
+                    Text("部件拼字", fontSize = 12.sp)
+                }
+                Button(onClick = { showImage = true }, modifier = Modifier.weight(1f)) {
+                    Text("图片导入", fontSize = 12.sp)
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -1461,6 +1470,15 @@ private fun MiuixCharMapPage(
                 onSave = { cp, contours ->
                     saveGlyph(cp, contours)
                     showCombine = false
+                },
+            )
+        }
+        if (showImage) {
+            ImageCharDialog(
+                onDismiss = { showImage = false },
+                onSave = { cp, contours ->
+                    saveGlyph(cp, contours)
+                    showImage = false
                 },
             )
         }
@@ -1845,6 +1863,127 @@ private fun UpdateDialog(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun ImageCharDialog(
+    onDismiss: () -> Unit,
+    onSave: (Int, List<List<GlyphPoint>>) -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cpText by remember { mutableStateOf("") }
+    var img by remember { mutableStateOf<ImageGlyph.Img?>(null) }
+    var preview by remember { mutableStateOf<Bitmap?>(null) }
+    var contours by remember { mutableStateOf<List<List<GlyphPoint>>>(emptyList()) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val r = withContext(Dispatchers.IO) {
+                    try {
+                        val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                        if (bmp != null) {
+                            val im = ImageGlyph.binarize(bmp)
+                            Triple(im, ImageGlyph.previewBitmap(im), ImageGlyph.toContours(im))
+                        } else null
+                    } catch (t: Throwable) {
+                        null
+                    }
+                }
+                if (r != null) {
+                    img = r.first
+                    preview = r.second
+                    contours = r.third
+                } else {
+                    Toast.makeText(ctx, "读不出这张图片", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.4f))
+            .clickable(enabled = true) { onDismiss() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.clickable(enabled = true) { }) {
+            Card(cornerRadius = 20.dp) {
+                Column(
+                    Modifier.widthIn(min = 260.dp, max = 320.dp).padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Text("图片导入（转黑白字）", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "选一张图片，自动转成黑白两色并提取轮廓，写入当前字符表。",
+                        fontSize = 11.sp,
+                        color = c.onBackgroundVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(160.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val p = preview
+                        if (p != null) {
+                            Image(
+                                bitmap = p.asImageBitmap(),
+                                contentDescription = "预览",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit,
+                            )
+                        } else {
+                            Text("（还没选图片）", fontSize = 12.sp, color = Color(0xFF888888))
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (img == null) "二值化后会变黑白两色" else "黑白两色 ${img!!.w}×${img!!.h}，轮廓 ${contours.size} 条",
+                        fontSize = 11.sp,
+                        color = c.onBackgroundVariant,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Button(onClick = { picker.launch(arrayOf("image/*")) }) { Text("选择图片") }
+                    Spacer(Modifier.height(6.dp))
+                    TextField(
+                        value = cpText,
+                        onValueChange = { cpText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "码位（如 U+E502）",
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(text = "取消", onClick = onDismiss)
+                        Spacer(Modifier.width(8.dp))
+                        Button(onClick = {
+                            val cp = UnicodeInfo.parseCodes(cpText)?.firstOrNull()
+                            if (cp == null) {
+                                Toast.makeText(ctx, "码位无效，填 U+E502 这样的形式", Toast.LENGTH_SHORT).show()
+                            } else if (cp > 0xFFFE || UnicodeInfo.isSurrogate(cp)) {
+                                Toast.makeText(ctx, "只支持 U+0000–U+FFFE（BMP）的码位", Toast.LENGTH_SHORT).show()
+                            } else if (contours.isEmpty()) {
+                                Toast.makeText(ctx, "先选一张图片（要有黑色笔画）", Toast.LENGTH_SHORT).show()
+                            } else {
+                                onSave(cp, contours)
+                            }
+                        }) { Text("保存并写入") }
+                    }
+                }
+            }
+        }
     }
 }
 

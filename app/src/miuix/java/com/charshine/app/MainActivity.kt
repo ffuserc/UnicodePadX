@@ -1280,6 +1280,9 @@ private fun MiuixCharMapPage(
     var showCreate by remember { mutableStateOf(false) }
     var showCombine by remember { mutableStateOf(false) }
     var showImage by remember { mutableStateOf(false) }
+    var onlyExisting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(onlyExisting) { blockIdx = 0 }
 
     LaunchedEffect(autoOpenImage) {
         if (autoOpenImage) {
@@ -1362,11 +1365,15 @@ private fun MiuixCharMapPage(
         blocks = groupByBlocks(union)
     }
 
-    // 分区下拉列出 Unicode 18.0 全部 353 个分区（不压缩、不省略高位扩展区）
-    val blockNames: List<String> = remember {
+    // 分区下拉：默认全部 353 个；打开「只显示已有区域」后只列当前字体实际有字符的分区
+    val blockNames: List<String> = remember(onlyExisting, blocks) {
         val l = ArrayList<String>()
         l.add("全部")
-        UnicodeBlocks.blocks.forEach { l.add(it.name) }
+        if (onlyExisting) {
+            blocks?.forEach { l.add(it.block.name) }
+        } else {
+            UnicodeBlocks.blocks.forEach { l.add(it.name) }
+        }
         l
     }
     val safeIdx = blockIdx.coerceIn(0, (blockNames.size - 1).coerceAtLeast(0))
@@ -1481,6 +1488,28 @@ private fun MiuixCharMapPage(
                             }
                         }
                     }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("只显示已有区域", fontSize = 15.sp, color = c.onSurface)
+                        Text("关闭时列出全部 ${UnicodeBlocks.blocks.size} 个 Unicode 分区", fontSize = 11.sp, color = c.onBackgroundVariant)
+                    }
+                    Switch(
+                        checked = onlyExisting,
+                        onCheckedChange = { onlyExisting = it },
+                        colors = SwitchDefaults.switchColors(
+                            checkedThumbColor = c.onPrimary,
+                            uncheckedThumbColor = Color.White,
+                            checkedTrackColor = c.primary,
+                            uncheckedTrackColor = c.outline,
+                        ),
+                    )
                 }
             }
             Spacer(Modifier.height(6.dp))

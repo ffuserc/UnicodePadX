@@ -793,9 +793,9 @@ private fun MiuixFontCard(
                         onDismissRequest = { closePanel() },
                         properties = PopupProperties(focusable = true),
                     ) {
-                        val p = panelAnim.value
                         Box(
                             Modifier.graphicsLayer {
+                                val p = panelAnim.value
                                 val s = 0.9f + 0.1f * p
                                 scaleX = s
                                 scaleY = s
@@ -1373,9 +1373,9 @@ private fun MiuixCharMapPage(
                             onDismissRequest = { closeBlock() },
                             properties = PopupProperties(focusable = true),
                         ) {
-                            val p = blockAnim.value
                             Box(
                                 Modifier.graphicsLayer {
+                                    val p = blockAnim.value
                                     val sc = 0.9f + 0.1f * p
                                     scaleX = sc
                                     scaleY = sc
@@ -1513,7 +1513,20 @@ private fun CharMapRow(
     val c = MiuixTheme.colorScheme
     val fontName = remember(cp) { UnicodeInfo.info(cp).name }
     val name = if (isCustom) "手绘字 · $fontName" else fontName
-    var menu by remember { mutableStateOf(false) }
+    var menuShown by remember { mutableStateOf(false) }
+    val menuAnim = remember { Animatable(0f) }
+    val menuScope = rememberCoroutineScope()
+    fun openMenu() {
+        menuShown = true
+        menuScope.launch { menuAnim.animateTo(1f, tween(200)) }
+    }
+    fun closeMenu() {
+        if (!menuShown) return
+        menuScope.launch {
+            menuAnim.animateTo(0f, tween(160))
+            menuShown = false
+        }
+    }
     val density = LocalDensity.current
     val pos = remember(density) {
         RightPanelPositionProvider(
@@ -1526,7 +1539,7 @@ private fun CharMapRow(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 44.dp)
-                .combinedClickable(onClick = {}, onLongClick = { menu = true })
+                .combinedClickable(onClick = {}, onLongClick = { openMenu() })
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1554,20 +1567,31 @@ private fun CharMapRow(
                 modifier = Modifier.weight(1f),
             )
         }
-        if (menu) {
+        if (menuShown) {
             Popup(
                 popupPositionProvider = pos,
-                onDismissRequest = { menu = false },
+                onDismissRequest = { closeMenu() },
                 properties = PopupProperties(focusable = true),
             ) {
-                MiuixDropdownPanel(
-                    labels = listOf("复制字符", "复制 " + UnicodeInfo.formatCp(cp)),
-                    selectedIndex = -1,
-                    onSelect = { i ->
-                        menu = false
-                        if (i == 0) onCopyChar() else onCopyCode()
+                Box(
+                    Modifier.graphicsLayer {
+                        val v = menuAnim.value
+                        val s = 0.9f + 0.1f * v
+                        scaleX = s
+                        scaleY = s
+                        alpha = v
+                        transformOrigin = TransformOrigin(1f, 0f)
                     },
-                )
+                ) {
+                    MiuixDropdownPanel(
+                        labels = listOf("复制字符", "复制 " + UnicodeInfo.formatCp(cp)),
+                        selectedIndex = -1,
+                        onSelect = { i ->
+                            closeMenu()
+                            if (i == 0) onCopyChar() else onCopyCode()
+                        },
+                    )
+                }
             }
         }
     }

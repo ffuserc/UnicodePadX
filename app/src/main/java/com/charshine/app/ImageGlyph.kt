@@ -7,7 +7,12 @@ object ImageGlyph {
 
     data class Img(val w: Int, val h: Int, val ink: BooleanArray)
 
-    /** 等比缩小到 maxSize 以内并二值化（黑 = 笔画）。自动判断深底/浅底、透明底；invert 可手动反色 */
+    /**
+     * 等比缩小到 maxSize 以内并二值化（黑 = 笔画）。
+     * - 透明底占多数（透明 PNG 图标）：用 alpha 当笔画
+     * - 否则：Otsu 阈值（只统计不透明像素）+ 少数类当笔画（蓝/黑底白字会自动反相）
+     * invert = true 时手动反色
+     */
     fun binarize(src: Bitmap, maxSize: Int = 96, invert: Boolean = false): Img {
         val sw = src.width
         val sh = src.height
@@ -19,41 +24,44 @@ object ImageGlyph {
         val px = IntArray(w * h)
         scaled.getPixels(px, 0, w, 0, 0, w, h)
 
-        var hasTransparent = false
         val gray = IntArray(w * h)
+        val opaque = BooleanArray(w * h)
+        var opaqueCount = 0
         for (i in px.indices) {
             val p = px[i]
             val a = (p ushr 24) and 0xFF
-            if (a < 128) hasTransparent = true
             val r = (p ushr 16) and 0xFF
             val g = (p ushr 8) and 0xFF
             val b = p and 0xFF
             gray[i] = (r * 299 + g * 587 + b * 114) / 1000
+            opaque[i] = a >= 128
+            if (opaque[i]) opaqueCount++
         }
 
         val ink = BooleanArray(w * h)
-        if (hasTransparent) {
-            // 透明底：用 alpha 当笔画
-            for (i in px.indices) ink[i] = ((px[i] ushr 24) and 0xFF) >= 128
+        if (opaqueCount == 0) return Img(w, h, ink)
+
+        if (opaqueCount * 2 < w * h) {
+            // 透明底占多数：用 alpha 当笔画
+            for (i in px.indices) ink[i] = opaque[i]
         } else {
-            // 不透明：Otsu 求阈值 + 看边框（背景）亮暗决定哪边是笔画
+            // Otsu 阈值（只统计不透明像素）
             val hist = IntArray(256)
-            for (g in gray) hist[g]++
-            var total = w * h
-            var sum = 0.0
-            for (i in 0 until 256) sum += i.toDouble() * hist[i]
-            var sumB = 0.0
+            for (i in px.indices) if (opaque[i]) hist[gray[i]]++
+            var sum = 0L
+            for (t in 0..255) sum += t.toLong() * hist[t]
+            var sumB = 0L
             var wB = 0
             var best = -1.0
             var threshold = 128
-            for (t in 0 until 256) {
+            for (t in 0..255) {
                 wB += hist[t]
                 if (wB == 0) continue
-                val wF = total - wB
+                val wF = opaqueCount - wB
                 if (wF == 0) break
-                sumB += t.toDouble() * hist[t]
-                val mB = sumB / wB
-                val mF = (sum - sumB) / wF
+                sumB += t.toLong() * hist[t]
+                val mB = sumB.toDouble() / wB
+                val mF = (sum - sumB).toDouble() / wF
                 val between = wB.toDouble() * wF * (mB - mF) * (mB - mF)
                 if (between > best) {
                     best = between
@@ -63,17 +71,16 @@ object ImageGlyph {
             // 少数类当笔画：白底黑字 → 暗的少；蓝/黑底白字 → 亮的少
             var dark = 0
             var bright = 0
-            for (i in gray.indices) {
+            for (i in px.indices) if (opaque[i]) {
                 if (gray[i] < threshold) dark++ else bright++
             }
             val brightIsInk = bright < dark
-            for (i in gray.indices) {
-                ink[i] = if (brightIsInk) gray[i] > threshold else gray[i] < threshold
+            for (i in px.indices) {
+                if (!opaque[i]) continue
+                ink[i] = if (brightIsInk) gray[i] >= threshold else gray[i] < threshold
             }
         }
-        if (invert) {
-            for (i in ink.indices) ink[i] = !ink[i]
-        }
+        if (invert) for (i in ink.indices) ink[i] = !ink[i]
         return Img(w, h, ink)
     }
 

@@ -149,8 +149,22 @@ object GlyphFont {
         return out
     }
 
-    /** zi.tools 的 svg 路径（只有 M/L/Z，| 分隔轮廓）→ 字形轮廓，归一化到 1000 upm 字框 */
-    fun parseZiSvg(svg: String): List<List<GlyphPoint>> {
+    private fun signedArea(c: List<Pair<Float, Float>>): Float {
+        var a = 0f
+        for (i in c.indices) {
+            val p = c[i]
+            val q = c[(i + 1) % c.size]
+            a += p.first * q.second - q.first * p.second
+        }
+        return a / 2f
+    }
+
+    /**
+     * zi.tools 的 svg 路径（只有 M/L/Z，| 分隔轮廓）→ 字形轮廓，归一化到 1000 upm 字框。
+     * unionOrientation = true：把所有轮廓统一成同一绕向（nonzero 下相当于并集），
+     * 用于 zi.tools 的 KAGE 合成字形（原始轮廓绕向不统一，会出现“白洞/破损”）。
+     */
+    fun parseZiSvg(svg: String, unionOrientation: Boolean = false): List<List<GlyphPoint>> {
         val out = ArrayList<List<Pair<Float, Float>>>()
         val parts = svg.split(Regex("[Mm]"))
         for (part in parts) {
@@ -166,6 +180,11 @@ object GlyphFont {
             if (pts.size >= 3) out.add(pts)
         }
         if (out.isEmpty()) return emptyList()
+        if (unionOrientation) {
+            for (i in out.indices) {
+                if (signedArea(out[i]) < 0f) out[i] = out[i].reversed()
+            }
+        }
         return fitContours(out, 40f, 960f, 40f, 760f)
     }
 

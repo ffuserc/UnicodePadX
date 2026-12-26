@@ -61,7 +61,7 @@ object ZiTools {
             val j2 = try { JSONObject(t2) } catch (e: Throwable) { return null }
             val svg = j2.optString("svg", "")
             if (svg.isNotEmpty()) {
-                val cs = GlyphFont.parseZiSvg(svg)
+                val cs = GlyphFont.parseZiSvg(svg, unionOrientation = true)
                 if (cs.isNotEmpty()) return cs to "zi.tools 动态组字"
             }
         }

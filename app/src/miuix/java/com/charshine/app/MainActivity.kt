@@ -1362,10 +1362,11 @@ private fun MiuixCharMapPage(
         blocks = groupByBlocks(union)
     }
 
-    val blockNames: List<String> = remember(blocks) {
+    // 分区下拉列出 Unicode 18.0 全部 353 个分区（不压缩、不省略高位扩展区）
+    val blockNames: List<String> = remember {
         val l = ArrayList<String>()
         l.add("全部")
-        blocks?.forEach { l.add(it.block.name) }
+        UnicodeBlocks.blocks.forEach { l.add(it.name) }
         l
     }
     val safeIdx = blockIdx.coerceIn(0, (blockNames.size - 1).coerceAtLeast(0))

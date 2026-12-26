@@ -129,6 +129,8 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.SwitchDefaults
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Image
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
@@ -158,6 +160,7 @@ private fun CharShineMiuix() {
     var seedArgb by remember { mutableStateOf(prefs.getInt("seed", 0xFF1A73E8.toInt())) }
     var page by remember { mutableStateOf(0) }
     var cmapFont by remember { mutableStateOf<FontStore.FontEntry?>(null) }
+    var pendingImageImport by remember { mutableStateOf(false) }
     val customFontFile = remember { File(ctx.filesDir, "glyphs/custom.ttf") }
     var customCps by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var customEntry by remember { mutableStateOf<FontStore.FontEntry?>(null) }
@@ -346,6 +349,8 @@ private fun CharShineMiuix() {
                                 customOwners = customOwners,
                                 onGlyphOwner = { cp -> setGlyphOwner(cp, cmapFont?.id ?: "") },
                                 onGlyphsChanged = { glyphTick++ },
+                                autoOpenImage = pendingImageImport,
+                                onAutoOpenImageConsumed = { pendingImageImport = false },
                                 onBack = { page = 2 },
                             )
                             else -> MiuixSettingsPage(
@@ -361,6 +366,11 @@ private fun CharShineMiuix() {
                                 },
                                 versionName = versionName,
                                 onCheckUpdate = { checkUpdate(true) },
+                                onOpenImageImport = {
+                                    cmapFont = fonts.getOrNull(fontIndex)
+                                    pendingImageImport = true
+                                    page = 4
+                                },
                             )
                         }
                     }
@@ -919,6 +929,7 @@ private fun MiuixSettingsPage(
     onSeed: (Int) -> Unit,
     versionName: String,
     onCheckUpdate: () -> Unit,
+    onOpenImageImport: () -> Unit,
 ) {
     val c = MiuixTheme.colorScheme
     Column(
@@ -973,6 +984,36 @@ private fun MiuixSettingsPage(
                             .border(if (selected) 3.dp else 0.dp, c.onSurface, CircleShape)
                             .clickable { onSeed(color.toArgb()) },
                     )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SmallTitle("图片", insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp))
+        Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable { onOpenImageImport() }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(c.primary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = MiuixIcons.Image,
+                        contentDescription = "图片",
+                        tint = c.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("图片导入", fontSize = 15.sp, color = c.onSurface)
+                    Text("选图片转黑白两色并写入当前字体", fontSize = 11.sp, color = c.onBackgroundVariant)
                 }
             }
         }
@@ -1187,6 +1228,8 @@ private fun MiuixCharMapPage(
     customOwners: Map<Int, String>,
     onGlyphOwner: (Int) -> Unit,
     onGlyphsChanged: () -> Unit,
+    autoOpenImage: Boolean,
+    onAutoOpenImageConsumed: () -> Unit,
     onBack: () -> Unit,
 ) {
     val c = MiuixTheme.colorScheme
@@ -1198,6 +1241,13 @@ private fun MiuixCharMapPage(
     var showCreate by remember { mutableStateOf(false) }
     var showCombine by remember { mutableStateOf(false) }
     var showImage by remember { mutableStateOf(false) }
+
+    LaunchedEffect(autoOpenImage) {
+        if (autoOpenImage) {
+            showImage = true
+            onAutoOpenImageConsumed()
+        }
+    }
 
     // 分区下拉的展开/收起动画
     var blockShown by remember { mutableStateOf(false) }
@@ -1917,6 +1967,25 @@ private fun UpdateDialog(
                         style = typo.bodyMedium,
                         color = cs.onSurface,
                     )
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.material3.Text(
+                        "更新理由：",
+                        style = typo.titleSmall,
+                        color = cs.primary,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        androidx.compose.material3.Text(
+                            info.body.ifBlank { "（本次发布未填写更新说明）" },
+                            style = typo.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
                     Spacer(Modifier.height(6.dp))
                     androidx.compose.material3.Text(
                         "点「去下载」用浏览器打开 GitHub Releases 下载安装。",
@@ -2188,13 +2257,13 @@ private fun MiuixGlassBottomBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        NavTabIcon(i, if (sel) c.primary else c.onBackgroundVariant)
+                        NavTabIcon(i, if (sel) c.primary else c.onSurfaceVariantSummary)
                         Spacer(Modifier.height(2.dp))
                         Text(
                             label,
                             fontSize = 11.sp,
                             fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                            color = if (sel) c.primary else c.onBackgroundVariant,
+                            color = if (sel) c.primary else c.onSurfaceVariantSummary,
                             lineHeight = 14.sp,
                         )
                     }

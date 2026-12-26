@@ -8,7 +8,7 @@ import java.net.URL
 object UpdateChecker {
     const val REPO = "ffuserc/UnicodePadX"
 
-    data class Info(val version: String, val tag: String, val url: String, val apkUrl: String?)
+    data class Info(val version: String, val tag: String, val url: String, val apkUrl: String?, val body: String)
 
     private fun get(url: String): String? {
         var conn: HttpURLConnection? = null
@@ -46,7 +46,8 @@ object UpdateChecker {
                     }
                 }
             }
-            Info(version, tag, o.optString("html_url", ""), apk)
+            val body = o.optString("body", "").trim().let { if (it.length > 1200) it.take(1200) + "\n…" else it }
+            Info(version, tag, o.optString("html_url", ""), apk, body)
         } catch (t: Throwable) {
             null
         }

@@ -1000,7 +1000,7 @@ private fun MiuixSettingsPage(
                         .heightIn(min = 56.dp)
                         .clickable {
                             try {
-                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/istratiit-ech")))
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ffuserc")))
                             } catch (t: Throwable) {
                             }
                         },
@@ -1015,7 +1015,7 @@ private fun MiuixSettingsPage(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("原作者", fontSize = 15.sp, color = c.onSurface)
-                        Text("t.me/istratiit-ech", fontSize = 11.sp, color = c.onBackgroundVariant)
+                        Text("github.com/ffuserc", fontSize = 11.sp, color = c.onBackgroundVariant)
                     }
                 }
                 Row(
@@ -1024,7 +1024,7 @@ private fun MiuixSettingsPage(
                         .heightIn(min = 56.dp)
                         .clickable {
                             try {
-                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/somerandomusername2/AEmulator-Plus")))
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ffuserc/UnicodePadX")))
                             } catch (t: Throwable) {
                             }
                         },
@@ -1034,7 +1034,26 @@ private fun MiuixSettingsPage(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("GitHub 源代码", fontSize = 15.sp, color = c.onSurface)
-                        Text("github.com/somerandomusername2/AEmulator-Plus", fontSize = 11.sp, color = c.onBackgroundVariant)
+                        Text("github.com/ffuserc/UnicodePadX", fontSize = 11.sp, color = c.onBackgroundVariant)
+                    }
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable {
+                            try {
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://b23.tv/bCnyIel")))
+                            } catch (t: Throwable) {
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BiliIcon(c.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("B站", fontSize = 15.sp, color = c.onSurface)
+                        Text("b23.tv/bCnyIel", fontSize = 11.sp, color = c.onBackgroundVariant)
                     }
                 }
             }
@@ -2351,6 +2370,29 @@ private fun NavTabIcon(index: Int, tint: Color) {
                 drawCircle(tint, radius = w * 0.15f, center = Offset(cx, cy), style = Stroke(width = st * 0.9f))
             }
         }
+    }
+}
+
+@Composable
+private fun BiliIcon(tint: Color) {
+    Canvas(Modifier.size(24.dp)) {
+        val w = size.width
+        val h = size.height
+        val st = w * 0.075f
+        // 两根天线
+        drawLine(tint, Offset(w * 0.3f, h * 0.26f), Offset(w * 0.2f, h * 0.12f), st, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.7f, h * 0.26f), Offset(w * 0.8f, h * 0.12f), st, StrokeCap.Round)
+        // 小电视圆角框
+        drawRoundRect(
+            tint,
+            topLeft = Offset(w * 0.12f, h * 0.26f),
+            size = androidx.compose.ui.geometry.Size(w * 0.76f, h * 0.56f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.14f),
+            style = Stroke(width = st),
+        )
+        // 两个眼睛
+        drawLine(tint, Offset(w * 0.36f, h * 0.52f), Offset(w * 0.36f, h * 0.62f), st * 1.4f, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.64f, h * 0.52f), Offset(w * 0.64f, h * 0.62f), st * 1.4f, StrokeCap.Round)
     }
 }
 

@@ -1852,6 +1852,10 @@ private fun CombineCharDialog(
     var preview by remember { mutableStateOf<List<List<GlyphPoint>>>(emptyList()) }
     var fetching by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf("") }
+    val examples = listOf(
+        "龘" to listOf("⿱龍⿰龍龍", "上「龍」+ 左下「龍」+ 右下「龍」，共 3 个龍（U+9F98）"),
+        "品" to listOf("⿱口⿰口口", "上「口」+ 左下「口」+ 右下「口」，共 3 个口（U+54C1）"),
+    )
 
     val parts = remember(partsText) { partsText.filter { !it.isWhitespace() }.map { it.toString() } }
     val ids = remember(structureIdx, parts) {
@@ -1880,7 +1884,7 @@ private fun CombineCharDialog(
         fetching = true
         hint = "正在请求 zi.tools…"
         scope.launch {
-            val r = withContext(Dispatchers.IO) { ZiTools.compose(ids) }
+            val r = withContext(Dispatchers.IO) { ZiTools.composeDirect(ids) ?: ZiTools.compose(ids) }
             fetching = false
             if (r != null && r.first.isNotEmpty()) {
                 preview = r.first
@@ -1938,6 +1942,31 @@ private fun CombineCharDialog(
                         fontSize = 12.sp,
                         color = c.onBackgroundVariant,
                     )
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        examples.forEach { (name, info) ->
+                            TextButton(
+                                text = "示例 $name",
+                                onClick = {
+                                    cpText = if (name == "龘") "U+E503" else "U+E504"
+                                    partsText = ""
+                                    structureIdx = 0
+                                    fetching = true
+                                    hint = "正在请求 zi.tools…"
+                                    scope.launch {
+                                        val r = withContext(Dispatchers.IO) { ZiTools.composeDirect(info[0]) }
+                                        fetching = false
+                                        if (r != null && r.first.isNotEmpty()) {
+                                            preview = r.first
+                                            hint = "${info[1]} · ${r.second}"
+                                        } else {
+                                            hint = "zi.tools 没取到字形（检查网络）"
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(6.dp))
                     Box(
                         Modifier

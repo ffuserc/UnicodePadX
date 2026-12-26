@@ -32,6 +32,21 @@ object ZiTools {
         s
     }
 
+    /** 直接按 zuids（如 ⿱龍⿰龍龍、⿱口⿰口口）取合成字形；绕过 lookup 的已有字符匹配 */
+    fun composeDirect(zuids: String): Pair<List<List<GlyphPoint>>, String>? {
+        if (zuids.isBlank()) return null
+        val t = get("https://zi.tools/api/ids/zu/${enc(zuids)}") ?: return null
+        return try {
+            val j = JSONObject(t)
+            val svg = j.optString("svg", "")
+            if (svg.isEmpty()) return null
+            val cs = GlyphFont.parseZiSvg(svg, unionOrientation = true)
+            if (cs.isEmpty()) null else cs to "zi.tools 组字：$zuids"
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
     /** 根据 IDS（如 ⿰女力、⿱亠口）从 zi.tools 取合成字形轮廓；返回 (轮廓, 说明) */
     fun compose(ids: String): Pair<List<List<GlyphPoint>>, String>? {
         if (ids.isBlank()) return null

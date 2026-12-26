@@ -1,0 +1,1873 @@
+package com.charshine.app
+
+import android.app.Activity
+import android.graphics.Typeface
+import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import androidx.core.view.WindowCompat
+import java.io.File
+import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.SwitchDefaults
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        setContent { CharShineMiuix() }
+    }
+}
+
+private val SeedColors = listOf(
+    "蓝" to Color(0xFF1A73E8),
+    "紫" to Color(0xFF6750A4),
+    "绿" to Color(0xFF34C759),
+    "粉" to Color(0xFFF06292),
+    "橙" to Color(0xFFF57C00),
+)
+
+@Composable
+private fun CharShineMiuix() {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("charshine", Context.MODE_PRIVATE) }
+    var dark by remember { mutableStateOf(prefs.getBoolean("dark", false)) }
+    var seedArgb by remember { mutableStateOf(prefs.getInt("seed", 0xFF1A73E8.toInt())) }
+    var page by remember { mutableStateOf(0) }
+    var cmapFont by remember { mutableStateOf<FontStore.FontEntry?>(null) }
+    val customFontFile = remember { File(ctx.filesDir, "glyphs/custom.ttf") }
+    var customCps by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var customEntry by remember { mutableStateOf<FontStore.FontEntry?>(null) }
+    var glyphTick by remember { mutableStateOf(0) }
+    var input by remember { mutableStateOf("U+E411") }
+    var mode by remember { mutableStateOf(0) }
+    val fontStore = remember { FontStore(ctx) }
+    var fonts by remember { mutableStateOf(fontStore.entries()) }
+    var fontIndex by remember { mutableStateOf(0) }
+    var history by remember {
+        mutableStateOf(prefs.getString("history", "")?.split("\n")?.filter { it.isNotBlank() } ?: emptyList())
+    }
+    var loading by remember { mutableStateOf(false) }
+    var loadingText by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    val colors = remember(seedArgb, dark) { TonalTheme.miuix(seedArgb, dark) }
+
+    val view = LocalView.current
+    SideEffect {
+        val w = (view.context as? Activity)?.window ?: return@SideEffect
+        val c = WindowCompat.getInsetsController(w, view)
+        c.isAppearanceLightStatusBars = !dark
+        c.isAppearanceLightNavigationBars = !dark
+    }
+
+    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            loading = true
+            loadingText = "正在导入字体…"
+            scope.launch {
+                val start = System.currentTimeMillis()
+                val e = fontStore.import(uri)
+                val list = fontStore.entries()
+                fonts = list
+                // 导入本身很快，加载弹窗至少显示 4.6 秒（七形状 7×650ms 走完一轮），方便看清加载动画
+                val elapsed = System.currentTimeMillis() - start
+                if (elapsed < 4600L) delay(4600L - elapsed)
+                if (e != null) {
+                    val idx = list.indexOfFirst { it.id == e.id }
+                    if (idx >= 0) fontIndex = idx
+                    Toast.makeText(ctx, "已导入字体：${e.label}", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(ctx, "导入失败：不是可用的字体文件", Toast.LENGTH_SHORT).show()
+                }
+                loading = false
+            }
+        }
+    }
+
+    fun useCode(cp: Int) {
+        val s = UnicodeInfo.formatCp(cp)
+        val list = (listOf(s) + history.filter { it != s }).take(12)
+        history = list
+        prefs.edit().putString("history", list.joinToString("\n")).apply()
+    }
+
+    LaunchedEffect(glyphTick) {
+        withContext(Dispatchers.IO) {
+            try {
+                val legacy = File(ctx.filesDir, "fonts/自定义字体.ttf")
+                if (legacy.exists() && !customFontFile.exists()) {
+                    customFontFile.parentFile?.mkdirs()
+                    legacy.copyTo(customFontFile, overwrite = true)
+                    legacy.delete()
+                }
+            } catch (t: Throwable) {
+            }
+        }
+        val keys: Set<Int> = withContext(Dispatchers.IO) {
+            try {
+                if (customFontFile.exists()) GlyphFont.readOwnFont(customFontFile.readBytes()).keys.toSet()
+                else emptySet()
+            } catch (t: Throwable) {
+                emptySet()
+            }
+        }
+        customCps = keys
+        customEntry = if (keys.isEmpty()) null
+        else FontStore.FontEntry("file:${customFontFile.absolutePath}", "手绘", file = customFontFile)
+    }
+
+    CompositionLocalProvider(LocalSquircleEnabled provides false) {
+        MiuixTheme(colors = colors) {
+            Scaffold(
+                containerColor = MiuixTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            ) { _ ->
+                Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
+                    AnimatedContent(
+                        targetState = page,
+                        transitionSpec = { sharedAxisX(targetState > initialState) },
+                        label = "page",
+                    ) { p ->
+                        when (p) {
+                            0 -> MiuixMainPage(
+                                input = input, onInput = { input = it },
+                                mode = mode, onMode = { mode = it },
+                                fonts = fonts, fontIndex = fontIndex, onFontIndex = { fontIndex = it },
+                                fontStore = fontStore, onPickFont = { fontPicker.launch(arrayOf("*/*")) },
+                                customCps = customCps,
+                                customEntry = customEntry,
+                                onUse = { cp -> useCode(cp) },
+                            )
+                            1 -> MiuixHistoryPage(
+                                history = history,
+                                onPickHistory = { h -> input = h; mode = 0; page = 0 },
+                                onClearHistory = {
+                                    history = emptyList()
+                                    prefs.edit().putString("history", "").apply()
+                                },
+                            )
+                            2 -> MiuixFontsPage(
+                                fonts = fonts,
+                                fontIndex = fontIndex,
+                                onFontIndex = { fontIndex = it },
+                                onPickFont = { fontPicker.launch(arrayOf("*/*")) },
+                                onDeleteFont = { f ->
+                                    fontStore.delete(f)
+                                    fonts = fontStore.entries()
+                                    if (fontIndex >= fonts.size) fontIndex = 0
+                                },
+                                onOpenCharMap = { f -> cmapFont = f; page = 4 },
+                            )
+                            4 -> MiuixCharMapPage(
+                                font = cmapFont,
+                                fontStore = fontStore,
+                                customCps = customCps,
+                                customEntry = customEntry,
+                                onGlyphsChanged = { glyphTick++ },
+                                onBack = { page = 2 },
+                            )
+                            else -> MiuixSettingsPage(
+                                dark = dark,
+                                onDark = {
+                                    dark = it
+                                    prefs.edit().putBoolean("dark", it).apply()
+                                },
+                                seedArgb = seedArgb,
+                                onSeed = {
+                                    seedArgb = it
+                                    prefs.edit().putInt("seed", it).apply()
+                                },
+                            )
+                        }
+                    }
+                    if (page < 4) {
+                        MiuixGlassBottomBar(
+                            selected = page,
+                            onSelect = { page = it },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                    if (loading) MiuixLoadingOverlay(loadingText)
+                }
+            }
+        }
+    }
+}
+
+private fun AnimatedContentTransitionScope<Int>.sharedAxisX(forward: Boolean): ContentTransform {
+    val enter = slideInHorizontally(animationSpec = tween(420)) { if (forward) it else -it } + fadeIn(tween(420))
+    val exit = slideOutHorizontally(animationSpec = tween(420)) { if (forward) -it else it } + fadeOut(tween(420))
+    return (enter togetherWith exit).using(SizeTransform(clip = false))
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MiuixMainPage(
+    input: String,
+    onInput: (String) -> Unit,
+    mode: Int,
+    onMode: (Int) -> Unit,
+    fonts: List<FontStore.FontEntry>,
+    fontIndex: Int,
+    onFontIndex: (Int) -> Unit,
+    fontStore: FontStore,
+    onPickFont: () -> Unit,
+    customCps: Set<Int>,
+    customEntry: FontStore.FontEntry?,
+    onUse: (Int) -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    val ctx = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+
+    fun copyText(s: String, cp: Int) {
+        clipboard.setText(AnnotatedString(s))
+        onUse(cp)
+        Toast.makeText(ctx, "已复制：$s", Toast.LENGTH_SHORT).show()
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("UnicodePadX", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.onBackground)
+                Text("码位 ⇄ 字符 · 把显示不出的字显示出来", fontSize = 12.sp, color = c.onBackgroundVariant)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiuixModeChip("码位 → 字符", mode == 0) { onMode(0) }
+            MiuixModeChip("字符 → 码位", mode == 1) { onMode(1) }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        TextField(
+            value = input,
+            onValueChange = onInput,
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+            label = if (mode == 0) "输入码位，如 U+E411" else "输入字符或文本",
+            singleLine = true,
+        )
+        Spacer(Modifier.height(8.dp))
+
+        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("U+E411", "U+D4C8", "U+0336", "U+9FE0").forEach { s ->
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(c.surfaceContainerHigh)
+                        .clickable { onMode(0); onInput(s) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                ) {
+                    Text(s, fontSize = 12.sp, color = c.onSurface)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        val singleFont = fonts.getOrNull(fontIndex)
+        if (mode == 0) {
+            val codes = remember(input) { UnicodeInfo.parseCodes(input) }
+            when {
+                codes == null -> MiuixHintCard("无法解析这个输入。可以输入 U+E411、0xE411、E411、\\uE411 或十进制 58385，多个码位用空格分隔。")
+                codes.size == 1 -> MiuixSingleResult(
+                    cp = codes[0],
+                    fonts = fonts,
+                    fontIndex = fontIndex,
+                    fontStore = fontStore,
+                    customFont = if (codes[0] in customCps) customEntry else null,
+                    onCopy = { cp -> copyText(UnicodeInfo.textOf(cp), cp) },
+                    onCopyCode = { cp -> copyText(UnicodeInfo.formatCp(cp), cp) },
+                )
+                codes.size > 1 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    codes.forEach { cp ->
+                        val f = if (cp in customCps) customEntry else singleFont
+                        MiuixSmallResult(cp, fontStore, f) { x -> copyText(UnicodeInfo.textOf(x), x) }
+                    }
+                }
+            }
+        } else {
+            val cps = remember(input) { UnicodeInfo.codesOf(input) }
+            if (cps.isEmpty()) {
+                MiuixHintCard("输入字符或文本，查看每个字符对应的码位。")
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    cps.forEach { cp ->
+                        val f = if (cp in customCps) customEntry else singleFont
+                        MiuixSmallResult(cp, fontStore, f) { x -> copyText(UnicodeInfo.formatCp(x), x) }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        MiuixFontCard(fonts, fontIndex, onFontIndex, onPickFont)
+
+        Spacer(Modifier.height(110.dp))
+    }
+}
+
+@Composable
+private fun MiuixModeChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val c = MiuixTheme.colorScheme
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) c.primaryContainer else c.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+    ) {
+        Text(
+            text,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) c.onPrimaryContainer else c.onBackgroundVariant,
+        )
+    }
+}
+
+@Composable
+private fun MiuixHintCard(text: String) {
+    val c = MiuixTheme.colorScheme
+    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+        Text(text, fontSize = 13.sp, color = c.onBackgroundVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
+    }
+}
+
+@Composable
+private fun MiuixSingleResult(
+    cp: Int,
+    fonts: List<FontStore.FontEntry>,
+    fontIndex: Int,
+    fontStore: FontStore,
+    customFont: FontStore.FontEntry? = null,
+    customText: String? = null,
+    onCopy: (Int) -> Unit,
+    onCopyCode: (Int) -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    val info = remember(cp) { UnicodeInfo.info(cp) }
+    val font = customFont ?: fonts.getOrNull(fontIndex)
+    val glyphOk = remember(cp, fontIndex, fonts, customFont) { fontStore.hasGlyph(font, info.text) }
+    val sysOk = remember(cp) { fontStore.systemHasGlyph(info.text) }
+
+    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(170.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(c.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (customText != null) {
+                    Text(customText, fontSize = 56.sp, color = c.onSurface)
+                } else if (glyphOk) {
+                    CharGlyphView(info.text, font, fontStore, Modifier.fillMaxSize(), c.onSurface)
+                } else {
+                    Box(
+                        Modifier
+                            .size(110.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(c.surfaceContainerHighest)
+                            .border(1.5.dp, c.outline, RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            UnicodeInfo.formatCp(cp),
+                            fontSize = 18.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = c.onBackgroundVariant,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (glyphOk || customText != null) c.primary else c.error))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    when {
+                        customText != null -> "使用自定义字显示：$customText"
+                        glyphOk -> "当前字体可以显示这个字符"
+                        else -> "当前字体没有这个字符的字形（显示成方框）"
+                    },
+                    fontSize = 12.sp,
+                    color = if (glyphOk || customText != null) c.onBackgroundVariant else c.error,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            InfoRow("码位", UnicodeInfo.formatCp(cp))
+            InfoRow("十进制", cp.toString())
+            InfoRow("UTF-8", info.utf8)
+            InfoRow("UTF-16", info.utf16)
+            InfoRow("名称", info.name)
+            InfoRow("类别", info.kind)
+            info.note?.let {
+                Text(it, fontSize = 12.sp, color = c.onBackgroundVariant, modifier = Modifier.padding(top = 6.dp))
+            }
+            if (!glyphOk) {
+                Text(
+                    "提示：系统字体也${if (sysOk) "能" else "不能"}显示它。导入一个包含这个码位的字体（如图标字体）后，在下方「预览字体」里选中它即可显示。",
+                    fontSize = 12.sp,
+                    color = c.onBackgroundVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { onCopy(cp) }) { Text("复制字符") }
+                TextButton(text = "复制码位", onClick = { onCopyCode(cp) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    val c = MiuixTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(label, fontSize = 13.sp, color = c.onBackgroundVariant, modifier = Modifier.width(64.dp))
+        Text(
+            value,
+            fontSize = 13.sp,
+            color = c.onSurface,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun MiuixSmallResult(
+    cp: Int,
+    fontStore: FontStore,
+    font: FontStore.FontEntry?,
+    onCopy: (Int) -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    val info = remember(cp) { UnicodeInfo.info(cp) }
+    val ok = remember(cp, font?.id) { fontStore.hasGlyph(font, info.text) }
+    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 14.dp) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (ok) {
+                    CharGlyphView(info.text, font, fontStore, Modifier.fillMaxSize(), c.onSurface, 26f, autoSize = false)
+                } else {
+                    Text("□", fontSize = 22.sp, color = c.onBackgroundVariant)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    UnicodeInfo.formatCp(cp),
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 15.sp,
+                    color = c.onSurface,
+                )
+                Text(
+                    info.name,
+                    fontSize = 11.sp,
+                    color = c.onBackgroundVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TextButton(text = "复制", onClick = { onCopy(cp) })
+        }
+    }
+}
+
+@Composable
+private fun MiuixFontCard(
+    fonts: List<FontStore.FontEntry>,
+    fontIndex: Int,
+    onFontIndex: (Int) -> Unit,
+    onPickFont: () -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    val labels = fonts.map { f ->
+        f.label + when {
+            f.isSystem -> ""
+            f.asset != null -> " · 内置"
+            else -> " · 导入"
+        }
+    }
+    val sel = fontIndex.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
+    // 面板是否在 composition 里 + 0..1 的动画进度（0 = 收起，1 = 展开）
+    var panelShown by remember { mutableStateOf(false) }
+    val panelAnim = remember { Animatable(0f) }
+    val panelScope = rememberCoroutineScope()
+
+    fun openPanel() {
+        panelShown = true
+        panelScope.launch {
+            panelAnim.animateTo(1f, tween(200))
+        }
+    }
+
+    fun closePanel() {
+        if (!panelShown) return
+        panelScope.launch {
+            panelAnim.animateTo(0f, tween(160))
+            panelShown = false
+        }
+    }
+
+    val density = LocalDensity.current
+    val posProvider = remember(density) {
+        RightPanelPositionProvider(
+            marginPx = with(density) { 16.dp.roundToPx() },
+            gapPx = with(density) { 8.dp.roundToPx() },
+        )
+    }
+
+    Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text("预览字体", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = c.onSurface)
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(c.surfaceContainerHigh)
+                        .clickable { openPanel() }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NavTabIcon(2, c.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("选择字体", fontSize = 15.sp, color = c.onSurface)
+                        Text(
+                            "字符能不能显示，取决于字体里有没有它的字形",
+                            fontSize = 11.sp,
+                            color = c.onBackgroundVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        labels.getOrNull(sel) ?: "系统默认",
+                        fontSize = 13.sp,
+                        color = c.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 88.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    UpDownArrows(c.onBackgroundVariant)
+                }
+                if (panelShown) {
+                    Popup(
+                        popupPositionProvider = posProvider,
+                        onDismissRequest = { closePanel() },
+                        properties = PopupProperties(focusable = true),
+                    ) {
+                        val p = panelAnim.value
+                        Box(
+                            Modifier.graphicsLayer {
+                                val s = 0.9f + 0.1f * p
+                                scaleX = s
+                                scaleY = s
+                                alpha = p
+                                transformOrigin = TransformOrigin(1f, 0f)
+                            },
+                        ) {
+                            MiuixDropdownPanel(
+                                labels = labels,
+                                selectedIndex = sel,
+                                onSelect = { i ->
+                                    closePanel()
+                                    onFontIndex(i)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = onPickFont) { Text("导入字体文件") }
+        }
+    }
+}
+
+/** 右侧长面板下拉：锚定在触发行下方（放不下则上方），右对齐，距屏幕边 16dp */
+private class RightPanelPositionProvider(
+    private val marginPx: Int,
+    private val gapPx: Int,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val maxX = (windowSize.width - marginPx - popupContentSize.width).coerceAtLeast(marginPx)
+        val x = (anchorBounds.right - popupContentSize.width).coerceIn(marginPx, maxX)
+        val below = anchorBounds.bottom + gapPx
+        val above = anchorBounds.top - gapPx - popupContentSize.height
+        val y = when {
+            below + popupContentSize.height <= windowSize.height - marginPx -> below
+            above >= marginPx -> above
+            else -> (windowSize.height - marginPx - popupContentSize.height).coerceAtLeast(marginPx)
+        }
+        return IntOffset(x, y)
+    }
+}
+
+@Composable
+private fun UpDownArrows(color: Color) {
+    Canvas(Modifier.size(14.dp)) {
+        val w = size.width
+        val h = size.height
+        val up = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.5f, h * 0.12f)
+            lineTo(w * 0.88f, h * 0.46f)
+            lineTo(w * 0.12f, h * 0.46f)
+            close()
+        }
+        drawPath(up, color)
+        val down = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.5f, h * 0.88f)
+            lineTo(w * 0.88f, h * 0.54f)
+            lineTo(w * 0.12f, h * 0.54f)
+            close()
+        }
+        drawPath(down, color)
+    }
+}
+
+@Composable
+private fun MiuixDropdownPanel(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier
+            .width(208.dp)
+            .heightIn(max = 288.dp)
+            .shadow(10.dp, shape)
+            .clip(shape)
+            .background(c.surface.copy(alpha = 0.95f))
+            .border(1.dp, c.dividerLine, shape)
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 6.dp),
+    ) {
+        labels.forEachIndexed { i, label ->
+            val selected = i == selectedIndex
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 46.dp)
+                    .clickable { onSelect(i) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    label,
+                    fontSize = 14.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected) c.primary else c.onSurface,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (selected) Text("✓", fontSize = 16.sp, color = c.primary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiuixSettingsPage(
+    dark: Boolean,
+    onDark: (Boolean) -> Unit,
+    seedArgb: Int,
+    onSeed: (Int) -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Text("设置", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.onBackground, modifier = Modifier.padding(horizontal = 16.dp))
+        Spacer(Modifier.height(8.dp))
+
+        SmallTitle("外观", insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp))
+        Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("深色模式", fontSize = 16.sp, color = c.onSurface)
+                    Text("使用 TonalSpot 深色配色", fontSize = 12.sp, color = c.onBackgroundVariant)
+                }
+                Switch(
+                    checked = dark,
+                    onCheckedChange = { onDark(it) },
+                    colors = SwitchDefaults.switchColors(
+                        checkedThumbColor = c.onPrimary,
+                        uncheckedThumbColor = Color.White,
+                        checkedTrackColor = c.primary,
+                        uncheckedTrackColor = c.outline,
+                    ),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SmallTitle("种子色", insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp))
+        Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SeedColors.forEach { (_, color) ->
+                    val selected = color.toArgb() == seedArgb
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(color)
+                            .border(if (selected) 3.dp else 0.dp, c.onSurface, CircleShape)
+                            .clickable { onSeed(color.toArgb()) },
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SmallTitle("关于", insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp))
+        Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text("UnicodePadX", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
+                Text("版本 1.43", fontSize = 12.sp, color = c.onBackgroundVariant)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "输入 Unicode 码位（如 U+E411）转成字符；系统字体没有字形时，导入含该字形的字体即可显示。也支持把字符转成码位。",
+                    fontSize = 13.sp,
+                    color = c.onBackgroundVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(110.dp))
+    }
+}
+
+@Composable
+private fun MiuixHistoryPage(
+    history: List<String>,
+    onPickHistory: (String) -> Unit,
+    onClearHistory: () -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "历史",
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+            color = c.onBackground,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        if (history.isEmpty()) {
+            Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+                Text(
+                    "还没有历史记录。在「转换」页转换或复制码位后会出现在这里。",
+                    fontSize = 13.sp,
+                    color = c.onBackgroundVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                )
+            }
+        } else {
+            Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    history.forEach { h ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .clickable { onPickHistory(h) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                h,
+                                fontSize = 15.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = c.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text("查看", fontSize = 13.sp, color = c.primary)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("共 ${history.size} 条", fontSize = 14.sp, color = c.onSurface, modifier = Modifier.weight(1f))
+                    TextButton(text = "清除历史", onClick = onClearHistory)
+                }
+            }
+        }
+        Spacer(Modifier.height(110.dp))
+    }
+}
+
+@Composable
+private fun MiuixFontsPage(
+    fonts: List<FontStore.FontEntry>,
+    fontIndex: Int,
+    onFontIndex: (Int) -> Unit,
+    onPickFont: () -> Unit,
+    onDeleteFont: (FontStore.FontEntry) -> Unit,
+    onOpenCharMap: (FontStore.FontEntry) -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    val imported = fonts.filter { it.file != null }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "字体",
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+            color = c.onBackground,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        MiuixFontCard(fonts, fontIndex, onFontIndex, onPickFont)
+        Spacer(Modifier.height(10.dp))
+        val cur = fonts.getOrNull(fontIndex)
+        if (cur != null && !cur.isSystem) {
+            Button(
+                onClick = { onOpenCharMap(cur) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+            ) {
+                Text("查看「${cur.label}」的字符表（按分区）")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        SmallTitle("已导入字体", insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp))
+        Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                if (imported.isEmpty()) {
+                    Text(
+                        "还没有导入字体。点上面的「导入字体文件」添加 ttf / otf；字体里有该码位的字形，字符就能显示。",
+                        fontSize = 13.sp,
+                        color = c.onBackgroundVariant,
+                    )
+                } else {
+                    imported.forEach { f ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(f.label, fontSize = 14.sp, color = c.onSurface, modifier = Modifier.weight(1f))
+                            TextButton(text = "字符表", onClick = { onOpenCharMap(f) })
+                            TextButton(text = "删除", onClick = { onDeleteFont(f) })
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(110.dp))
+    }
+}
+
+private data class BlockChars(
+    val block: UnicodeBlocks.Block,
+    val cps: List<Int>,
+    val keys: List<String>,
+)
+
+private fun searchKey(cp: Int): String {
+    val nm = try { Character.getName(cp) } catch (t: Throwable) { null } ?: ""
+    return (UnicodeInfo.formatCp(cp) + " " + nm).lowercase()
+}
+
+private fun groupByBlocks(cps: List<Int>): List<BlockChars> {
+    val out = ArrayList<BlockChars>()
+    var curBlock: UnicodeBlocks.Block? = null
+    var cur = ArrayList<Int>()
+    var curKeys = ArrayList<String>()
+    for (cp in cps) {
+        val b = UnicodeBlocks.of(cp) ?: UnicodeBlocks.Block(cp, cp, "未分区")
+        if (curBlock == null || b.start != curBlock.start || b.end != curBlock.end) {
+            if (curBlock != null) out.add(BlockChars(curBlock, cur, curKeys))
+            curBlock = b
+            cur = ArrayList()
+            curKeys = ArrayList()
+        }
+        cur.add(cp)
+        curKeys.add(searchKey(cp))
+    }
+    if (curBlock != null) out.add(BlockChars(curBlock, cur, curKeys))
+    // 每条 key 里也拼上分区名，方便按分区名搜索（如“字母”“私用区”）
+    return out.map { bc ->
+        val bn = bc.block.name.lowercase()
+        bc.copy(keys = bc.keys.map { it + " " + bn })
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MiuixCharMapPage(
+    font: FontStore.FontEntry?,
+    fontStore: FontStore,
+    customCps: Set<Int>,
+    customEntry: FontStore.FontEntry?,
+    onGlyphsChanged: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    val ctx = LocalContext.current
+    var blocks by remember(font?.id) { mutableStateOf<List<BlockChars>?>(null) }
+    var total by remember(font?.id) { mutableStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    var blockIdx by remember { mutableStateOf(0) }
+    var showCreate by remember { mutableStateOf(false) }
+    var showCombine by remember { mutableStateOf(false) }
+
+    // 分区下拉的展开/收起动画
+    var blockShown by remember { mutableStateOf(false) }
+    val blockAnim = remember { Animatable(0f) }
+    val blockScope = rememberCoroutineScope()
+    fun openBlock() {
+        blockShown = true
+        blockScope.launch { blockAnim.animateTo(1f, tween(200)) }
+    }
+    fun closeBlock() {
+        if (!blockShown) return
+        blockScope.launch {
+            blockAnim.animateTo(0f, tween(160))
+            blockShown = false
+        }
+    }
+    val density = LocalDensity.current
+    val posProvider = remember(density) {
+        RightPanelPositionProvider(
+            marginPx = with(density) { 16.dp.roundToPx() },
+            gapPx = with(density) { 8.dp.roundToPx() },
+        )
+    }
+    // 手绘/拼字字形库：不是“字体”，只是一个内部文件；会合并显示在当前字符表的分区里
+    val customFontFile = remember { File(ctx.filesDir, "glyphs/custom.ttf") }
+    val tf = remember(font?.id) { fontStore.typeface(font) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("font/ttf")) { uri ->
+        if (uri != null) {
+            try {
+                ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(customFontFile.readBytes())
+                }
+                Toast.makeText(ctx, "已下载字体：${uri.lastPathSegment}", Toast.LENGTH_SHORT).show()
+            } catch (t: Throwable) {
+                Toast.makeText(ctx, "导出失败：${t.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun saveGlyph(cp: Int, contours: List<List<GlyphPoint>>) {
+        val merged = LinkedHashMap<Int, List<List<GlyphPoint>>>()
+        try {
+            if (customFontFile.exists()) merged.putAll(GlyphFont.readOwnFont(customFontFile.readBytes()))
+        } catch (t: Throwable) {
+        }
+        merged[cp] = contours
+        try {
+            customFontFile.parentFile?.mkdirs()
+            customFontFile.writeBytes(GlyphFont.buildFont(merged))
+            Toast.makeText(ctx, "已写入字符表：${UnicodeInfo.formatCp(cp)}（手绘/拼字 ${merged.size} 个）", Toast.LENGTH_SHORT).show()
+            query = ""
+            blockIdx = 0
+            onGlyphsChanged()
+        } catch (t: Throwable) {
+            Toast.makeText(ctx, "写入失败：${t.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(font?.id, customCps) {
+        if (font == null) {
+            blocks = emptyList()
+            total = 0
+            return@LaunchedEffect
+        }
+        val list = withContext(Dispatchers.IO) { FontCmap.readCodePoints(ctx, font) }
+        val union = if (customCps.isEmpty()) list else (list + customCps).distinct().sorted()
+        total = union.size
+        blocks = groupByBlocks(union)
+    }
+
+    val blockNames: List<String> = remember(blocks) {
+        val l = ArrayList<String>()
+        l.add("全部")
+        blocks?.forEach { l.add(it.block.name) }
+        l
+    }
+    val safeIdx = blockIdx.coerceIn(0, (blockNames.size - 1).coerceAtLeast(0))
+
+    val q = query.trim().lowercase()
+    val shown: List<BlockChars> = remember(blocks, safeIdx, q, blockNames) {
+        val base: List<BlockChars> = if (safeIdx == 0) {
+            blocks ?: emptyList()
+        } else {
+            (blocks ?: emptyList()).filter { it.block.name == blockNames.getOrNull(safeIdx) }
+        }
+        if (q.isEmpty()) base
+        else base.mapNotNull { bc ->
+            val idxs = bc.cps.indices.filter { bc.keys[it].contains(q) }
+            if (idxs.isEmpty()) null
+            else BlockChars(bc.block, idxs.map { bc.cps[it] }, idxs.map { bc.keys[it] })
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(text = "← 返回", onClick = onBack)
+                Column(Modifier.weight(1f)) {
+                    Text("字符表", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
+                    Text(
+                        (font?.label ?: "—") + " · 共 $total 个字符 · ${blocks?.size ?: 0} 个分区",
+                        fontSize = 11.sp,
+                        color = c.onBackgroundVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton(
+                    text = "下载字体",
+                    onClick = {
+                        if (!customFontFile.exists()) {
+                            Toast.makeText(ctx, "还没有手绘/拼字，没有可下载的字体", Toast.LENGTH_SHORT).show()
+                        } else {
+                            exportLauncher.launch("UnicodePadX-created.ttf")
+                        }
+                    },
+                )
+            }
+
+            TextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                label = "搜索：字符 / U+码位 / 名称",
+                singleLine = true,
+            )
+            Spacer(Modifier.height(6.dp))
+
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(c.surfaceContainerHigh)
+                            .clickable { openBlock() }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("分区", fontSize = 12.sp, color = c.onBackgroundVariant)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            blockNames.getOrNull(safeIdx) ?: "全部",
+                            fontSize = 14.sp,
+                            color = c.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        UpDownArrows(c.onBackgroundVariant)
+                    }
+                    if (blockShown) {
+                        Popup(
+                            popupPositionProvider = posProvider,
+                            onDismissRequest = { closeBlock() },
+                            properties = PopupProperties(focusable = true),
+                        ) {
+                            val p = blockAnim.value
+                            Box(
+                                Modifier.graphicsLayer {
+                                    val sc = 0.9f + 0.1f * p
+                                    scaleX = sc
+                                    scaleY = sc
+                                    alpha = p
+                                    transformOrigin = TransformOrigin(1f, 0f)
+                                },
+                            ) {
+                                MiuixDropdownPanel(
+                                    labels = blockNames,
+                                    selectedIndex = safeIdx,
+                                    onSelect = { i -> closeBlock(); blockIdx = i },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(onClick = { showCreate = true }, modifier = Modifier.weight(1f)) {
+                    Text("自己创字（手绘）")
+                }
+                Button(onClick = { showCombine = true }, modifier = Modifier.weight(1f)) {
+                    Text("部件拼字")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+
+            val bs = blocks
+            when {
+                bs == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("正在读取字体的字符表…", fontSize = 14.sp, color = c.onBackgroundVariant)
+                }
+                shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (q.isEmpty()) "这个字体没有可读的字符（或不是 ttf / otf）。" else "没有匹配「$query」的字符",
+                        fontSize = 14.sp,
+                        color = c.onBackgroundVariant,
+                    )
+                }
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    shown.forEach { bc ->
+                        stickyHeader {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(c.surfaceContainer)
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    bc.block.name,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = c.primary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    "${bc.cps.size} 个 · ${UnicodeInfo.formatCp(bc.cps.first())}–${UnicodeInfo.formatCp(bc.cps.last())}",
+                                    fontSize = 11.sp,
+                                    color = c.onBackgroundVariant,
+                                )
+                            }
+                        }
+                        items(bc.cps) { cp ->
+                            val isCustom = cp in customCps
+                            CharMapRow(cp, if (isCustom) customEntry else font, isCustom, fontStore)
+                        }
+                    }
+                }
+            }
+        }
+        if (showCreate) {
+            DrawCharDialog(
+                onDismiss = { showCreate = false },
+                onSave = { cp, strokes ->
+                    saveGlyph(cp, GlyphFont.strokesToContours(strokes))
+                    showCreate = false
+                },
+            )
+        }
+        if (showCombine) {
+            CombineCharDialog(
+                tf = tf,
+                fontLabel = font?.label ?: "系统默认",
+                onDismiss = { showCombine = false },
+                onSave = { cp, contours ->
+                    saveGlyph(cp, contours)
+                    showCombine = false
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CharMapRow(cp: Int, font: FontStore.FontEntry?, isCustom: Boolean, fontStore: FontStore) {
+    val c = MiuixTheme.colorScheme
+    val fontName = remember(cp) { UnicodeInfo.info(cp).name }
+    val name = if (isCustom) "手绘字 · $fontName" else fontName
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            CharGlyphView(UnicodeInfo.textOf(cp), font, fontStore, Modifier.fillMaxSize(), c.onSurface, 18f, autoSize = false)
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            UnicodeInfo.formatCp(cp),
+            fontSize = 14.sp,
+            fontFamily = FontFamily.Monospace,
+            color = c.onSurface,
+            modifier = Modifier.widthIn(min = 74.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            name,
+            fontSize = 11.sp,
+            color = c.onBackgroundVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun DrawCharDialog(
+    onDismiss: () -> Unit,
+    onSave: (Int, List<List<Pair<Float, Float>>>) -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    val ctx = LocalContext.current
+    var cpText by remember { mutableStateOf("") }
+    val strokes = remember { mutableStateListOf<List<Pair<Float, Float>>>() }
+    var current by remember { mutableStateOf<List<Pair<Float, Float>>>(emptyList()) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+
+    fun norm(p: Offset): Pair<Float, Float> {
+        val w = boxSize.width.coerceAtLeast(1).toFloat()
+        val h = boxSize.height.coerceAtLeast(1).toFloat()
+        return (p.x / w).coerceIn(0f, 1f) to (p.y / h).coerceIn(0f, 1f)
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.4f))
+            .clickable(enabled = true) { onDismiss() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.clickable(enabled = true) { }) {
+            Card(cornerRadius = 20.dp) {
+                Column(
+                    Modifier.widthIn(min = 260.dp, max = 300.dp).padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Text("自己创字（手绘）", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "输入码位，用黑笔在下面画字形；保存后写入当前字符表（按分区显示），不新建字体。",
+                        fontSize = 11.sp,
+                        color = c.onBackgroundVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TextField(
+                        value = cpText,
+                        onValueChange = { cpText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "码位（如 U+E500）",
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .onSizeChanged { boxSize = it }
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragStart = { pos -> current = listOf(norm(pos)) },
+                                    onDrag = { change, _ -> current = current + norm(change.position) },
+                                    onDragEnd = {
+                                        if (current.isNotEmpty()) strokes.add(current)
+                                        current = emptyList()
+                                    },
+                                    onDragCancel = {
+                                        if (current.isNotEmpty()) strokes.add(current)
+                                        current = emptyList()
+                                    },
+                                )
+                            }
+                            .pointerInput(Unit) {
+                                detectTapGestures { pos -> strokes.add(listOf(norm(pos))) }
+                            },
+                    ) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val baseY = size.height * 0.8f
+                            drawLine(Color(0xFFD0D0D0), Offset(0f, baseY), Offset(size.width, baseY), strokeWidth = 1.5f)
+                            val sw = size.width * 0.045f
+                            fun drawOne(pts: List<Pair<Float, Float>>) {
+                                if (pts.isEmpty()) return
+                                val path = Path()
+                                path.moveTo(pts[0].first * size.width, pts[0].second * size.height)
+                                for (i in 1 until pts.size) {
+                                    path.lineTo(pts[i].first * size.width, pts[i].second * size.height)
+                                }
+                                drawPath(path, Color.Black, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                            }
+                            strokes.forEach { drawOne(it) }
+                            drawOne(current)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(text = "清空", onClick = { strokes.clear() })
+                        Spacer(Modifier.width(4.dp))
+                        TextButton(text = "取消", onClick = onDismiss)
+                        Spacer(Modifier.width(8.dp))
+                        Button(onClick = {
+                            val cp = UnicodeInfo.parseCodes(cpText)?.firstOrNull()
+                            if (cp == null) {
+                                Toast.makeText(ctx, "码位无效，填 U+E500 这样的形式", Toast.LENGTH_SHORT).show()
+                            } else if (cp > 0xFFFE || UnicodeInfo.isSurrogate(cp)) {
+                                Toast.makeText(ctx, "只支持 U+0000–U+FFFE（BMP）的码位", Toast.LENGTH_SHORT).show()
+                            } else if (strokes.isEmpty()) {
+                                Toast.makeText(ctx, "请先在画板上画字形", Toast.LENGTH_SHORT).show()
+                            } else {
+                                onSave(cp, strokes.map { it.toList() })
+                            }
+                        }) { Text("保存并写入字体") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CombineCharDialog(
+    tf: Typeface?,
+    fontLabel: String,
+    onDismiss: () -> Unit,
+    onSave: (Int, List<List<GlyphPoint>>) -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cpText by remember { mutableStateOf("") }
+    val structLabels = listOf("⿰ 左右", "⿱ 上下", "⿲ 左中右", "⿳ 上中下", "⿸ 左上包", "⿺ 左下包", "⿴ 全包", "⿵ 上三包", "⿶ 下三包", "⿷ 左三包")
+    val structChars = listOf("⿰", "⿱", "⿲", "⿳", "⿸", "⿺", "⿴", "⿵", "⿶", "⿷")
+    var structureIdx by remember { mutableStateOf(0) }
+    var partsText by remember { mutableStateOf("") }
+    var preview by remember { mutableStateOf<List<List<GlyphPoint>>>(emptyList()) }
+    var fetching by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf("") }
+
+    val parts = remember(partsText) { partsText.filter { !it.isWhitespace() }.map { it.toString() } }
+    val ids = remember(structureIdx, parts) {
+        if (parts.isEmpty()) "" else structChars[structureIdx] + parts.joinToString("")
+    }
+    val localPreview: List<List<GlyphPoint>> = remember(structureIdx, partsText, tf) {
+        try {
+            when {
+                structureIdx == 0 && parts.size >= 2 -> GlyphFont.composeLeftRight(tf, parts[0], parts[1])
+                structureIdx == 1 && parts.size >= 2 -> GlyphFont.composeUpDown(tf, parts[0], parts[1])
+                else -> emptyList()
+            }
+        } catch (t: Throwable) {
+            emptyList()
+        }
+    }
+    LaunchedEffect(localPreview) {
+        preview = localPreview
+    }
+
+    fun fetchOnline() {
+        if (ids.isEmpty()) {
+            Toast.makeText(ctx, "先选结构并填部件", Toast.LENGTH_SHORT).show()
+            return
+        }
+        fetching = true
+        hint = "正在请求 zi.tools…"
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { ZiTools.compose(ids) }
+            fetching = false
+            if (r != null && r.first.isNotEmpty()) {
+                preview = r.first
+                hint = r.second
+            } else {
+                hint = "zi.tools 没取到字形（检查网络或 IDS）"
+            }
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.4f))
+            .clickable(enabled = true) { onDismiss() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.clickable(enabled = true) { }) {
+            Card(cornerRadius = 20.dp) {
+                Column(
+                    Modifier.widthIn(min = 270.dp, max = 330.dp).padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Text("部件拼字 / zi.tools 组字", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "选结构（左右、上下、包围等）再填部件。⿰/⿱ 可本地拼（当前字体「$fontLabel」），其它结构点「联网 zi.tools 拼」。",
+                        fontSize = 11.sp,
+                        color = c.onBackgroundVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TextField(
+                        value = cpText,
+                        onValueChange = { cpText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "码位（如 U+E501）",
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        structLabels.forEachIndexed { i, lb ->
+                            MiuixModeChip(lb, structureIdx == i) { structureIdx = i }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    TextField(
+                        value = partsText,
+                        onValueChange = { partsText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "部件（按顺序连写，如 女力）",
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "IDS：${if (ids.isEmpty()) "—" else ids}",
+                        fontSize = 12.sp,
+                        color = c.onBackgroundVariant,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(160.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            if (preview.isEmpty()) return@Canvas
+                            val s = minOf(size.width / 1000f, size.height / 800f)
+                            val ox = (size.width - 1000f * s) / 2f
+                            val oy = (size.height - 800f * s) / 2f
+                            val path = Path()
+                            preview.forEach { ct ->
+                                if (ct.isNotEmpty()) {
+                                    path.moveTo(ox + ct[0].x * s, oy + (800 - ct[0].y) * s)
+                                    for (i in 1 until ct.size) {
+                                        path.lineTo(ox + ct[i].x * s, oy + (800 - ct[i].y) * s)
+                                    }
+                                    path.close()
+                                }
+                            }
+                            drawPath(path, Color.Black)
+                        }
+                        if (preview.isEmpty()) {
+                            Text("（还没有预览）", fontSize = 12.sp, color = Color(0xFF888888))
+                        }
+                    }
+                    if (hint.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(hint, fontSize = 11.sp, color = c.onBackgroundVariant)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(text = "取消", onClick = onDismiss)
+                        TextButton(
+                            text = if (fetching) "获取中…" else "联网 zi.tools 拼",
+                            onClick = { fetchOnline() },
+                            enabled = !fetching,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Button(onClick = {
+                            val cp = UnicodeInfo.parseCodes(cpText)?.firstOrNull()
+                            if (cp == null) {
+                                Toast.makeText(ctx, "码位无效，填 U+E501 这样的形式", Toast.LENGTH_SHORT).show()
+                            } else if (cp > 0xFFFE || UnicodeInfo.isSurrogate(cp)) {
+                                Toast.makeText(ctx, "只支持 U+0000–U+FFFE（BMP）的码位", Toast.LENGTH_SHORT).show()
+                            } else if (preview.isEmpty()) {
+                                Toast.makeText(ctx, "还没有字形预览，先填部件或联网拼字", Toast.LENGTH_SHORT).show()
+                            } else {
+                                onSave(cp, preview)
+                            }
+                        }) { Text("拼好并写入") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val GlassTabLabels = listOf("转换", "历史", "字体", "设置")
+
+/** 悬浮液态玻璃胶囊底栏 + 玻璃滑块（Glass Pill Indicator） */
+@Composable
+private fun MiuixGlassBottomBar(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape(34.dp)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(68.dp)
+            .shadow(
+                16.dp, shape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.25f),
+                spotColor = Color.Black.copy(alpha = 0.25f),
+            )
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        c.surface.copy(alpha = 0.68f),
+                        c.surface.copy(alpha = 0.50f),
+                    )
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.15f))
+                ),
+                shape = shape,
+            ),
+    ) {
+        // 顶部高光层：Android 12+ 由 RenderEffect 做轻微模糊，低版本自动退化为不模糊
+        Box(
+            Modifier
+                .matchParentSize()
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0.32f),
+                        0.5f to Color.White.copy(alpha = 0.04f),
+                        1f to Color.White.copy(alpha = 0.10f),
+                    )
+                )
+                .blur(10.dp),
+        )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val count = GlassTabLabels.size
+            val itemW = maxWidth / count
+            val targetX = itemW * selected
+            val pillX by animateDpAsState(
+                targetValue = targetX,
+                animationSpec = spring(dampingRatio = 0.75f, stiffness = 450f),
+                label = "pillX",
+            )
+            val moving = abs((pillX - targetX).value) > 1f
+            val pillW by animateDpAsState(
+                targetValue = if (moving) itemW - 10.dp else itemW - 16.dp,
+                animationSpec = spring(dampingRatio = 0.75f, stiffness = 450f),
+                label = "pillW",
+            )
+            // 玻璃滑块
+            Box(
+                Modifier
+                    .offset(x = pillX + (itemW - pillW) / 2)
+                    .width(pillW)
+                    .fillMaxHeight()
+                    .padding(vertical = 6.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                c.primary.copy(alpha = 0.26f),
+                                Color.White.copy(alpha = 0.36f),
+                            )
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(28.dp)),
+            )
+            Row(Modifier.fillMaxSize()) {
+                GlassTabLabels.forEachIndexed { i, label ->
+                    val sel = i == selected
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable { onSelect(i) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        NavTabIcon(i, if (sel) c.primary else c.onBackgroundVariant)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            label,
+                            fontSize = 11.sp,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                            color = if (sel) c.primary else c.onBackgroundVariant,
+                            lineHeight = 14.sp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavTabIcon(index: Int, tint: Color) {
+    Canvas(Modifier.size(22.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = w * 0.085f
+        when (index) {
+            0 -> {
+                // 转换：双向箭头
+                drawLine(tint, Offset(w * 0.16f, h * 0.34f), Offset(w * 0.84f, h * 0.34f), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.66f, h * 0.16f), Offset(w * 0.84f, h * 0.34f), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.66f, h * 0.52f), Offset(w * 0.84f, h * 0.34f), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.16f, h * 0.66f), Offset(w * 0.84f, h * 0.66f), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.34f, h * 0.48f), Offset(w * 0.16f, h * 0.66f), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.34f, h * 0.84f), Offset(w * 0.16f, h * 0.66f), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+            1 -> {
+                // 历史：时钟
+                drawCircle(tint, radius = w * 0.36f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = stroke))
+                drawLine(tint, Offset(w * 0.5f, h * 0.28f), Offset(w * 0.5f, h * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.5f, h * 0.5f), Offset(w * 0.67f, h * 0.6f), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+            2 -> {
+                // 字体：A
+                drawLine(tint, Offset(w * 0.18f, h * 0.84f), Offset(w * 0.5f, h * 0.16f), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.5f, h * 0.16f), Offset(w * 0.82f, h * 0.84f), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.3f, h * 0.62f), Offset(w * 0.7f, h * 0.62f), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+            else -> {
+                // 设置：齿轮
+                drawCircle(tint, radius = w * 0.2f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = stroke))
+                for (i in 0 until 8) {
+                    val a = Math.toRadians(i * 45.0)
+                    val cs = kotlin.math.cos(a).toFloat()
+                    val sn = kotlin.math.sin(a).toFloat()
+                    drawLine(
+                        tint,
+                        Offset(w * 0.5f + cs * w * 0.3f, h * 0.5f + sn * h * 0.3f),
+                        Offset(w * 0.5f + cs * w * 0.42f, h * 0.5f + sn * h * 0.42f),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiuixLoadingOverlay(text: String) {
+    val c = MiuixTheme.colorScheme
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.35f))
+            .clickable(enabled = true) { },
+        contentAlignment = Alignment.Center,
+    ) {
+        Card(cornerRadius = 24.dp) {
+            Column(
+                Modifier.widthIn(min = 220.dp, max = 260.dp).padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                M3eLoader(Modifier.size(200.dp, 250.dp), c.primary, c.primaryContainer)
+                Spacer(Modifier.height(6.dp))
+                Text(text, fontSize = 14.sp, color = c.onSurface)
+            }
+        }
+    }
+}

@@ -3,6 +3,8 @@ package com.charshine.app
 import android.app.Activity
 import android.graphics.Typeface
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -166,6 +168,39 @@ private fun CharShineMiuix() {
     var loadingText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
+    val versionName = remember {
+        try {
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "1.44"
+        } catch (t: Throwable) {
+            "1.44"
+        }
+    }
+    var updateInfo by remember { mutableStateOf<UpdateChecker.Info?>(null) }
+    var updateChecking by remember { mutableStateOf(false) }
+
+    fun checkUpdate(manual: Boolean) {
+        if (updateChecking) return
+        updateChecking = true
+        scope.launch {
+            val info = withContext(Dispatchers.IO) { UpdateChecker.latest() }
+            updateChecking = false
+            if (info != null && UpdateChecker.isNewer(info.version, versionName)) {
+                updateInfo = info
+            } else if (manual) {
+                Toast.makeText(
+                    ctx,
+                    if (info == null) "检查更新失败（可能没网络）" else "已是最新版本 $versionName",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val info = withContext(Dispatchers.IO) { UpdateChecker.latest() }
+        if (info != null && UpdateChecker.isNewer(info.version, versionName)) updateInfo = info
+    }
+
     val colors = remember(seedArgb, dark) { TonalTheme.miuix(seedArgb, dark) }
 
     val view = LocalView.current
@@ -293,6 +328,8 @@ private fun CharShineMiuix() {
                                     seedArgb = it
                                     prefs.edit().putInt("seed", it).apply()
                                 },
+                                versionName = versionName,
+                                onCheckUpdate = { checkUpdate(true) },
                             )
                         }
                     }
@@ -304,6 +341,21 @@ private fun CharShineMiuix() {
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                    updateInfo?.let { info ->
+                        UpdateDialog(
+                            info = info,
+                            currentVersion = versionName,
+                            onDismiss = { updateInfo = null },
+                            onDownload = {
+                                try {
+                                    val url = info.apkUrl ?: info.url
+                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                } catch (t: Throwable) {
+                                }
+                                updateInfo = null
+                            },
                         )
                     }
                     if (loading) MiuixLoadingOverlay(loadingText)
@@ -826,6 +878,8 @@ private fun MiuixSettingsPage(
     onDark: (Boolean) -> Unit,
     seedArgb: Int,
     onSeed: (Int) -> Unit,
+    versionName: String,
+    onCheckUpdate: () -> Unit,
 ) {
     val c = MiuixTheme.colorScheme
     Column(
@@ -889,13 +943,24 @@ private fun MiuixSettingsPage(
         Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 Text("UnicodePadX", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
-                Text("版本 1.44", fontSize = 12.sp, color = c.onBackgroundVariant)
+                Text("版本 $versionName", fontSize = 12.sp, color = c.onBackgroundVariant)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "输入 Unicode 码位（如 U+E411）转成字符；系统字体没有字形时，导入含该字形的字体即可显示。也支持把字符转成码位。",
                     fontSize = 13.sp,
                     color = c.onBackgroundVariant,
                 )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("检查更新", fontSize = 15.sp, color = c.onSurface)
+                        Text("从 GitHub Releases 查最新版本", fontSize = 11.sp, color = c.onBackgroundVariant)
+                    }
+                    TextButton(text = "检查", onClick = onCheckUpdate)
+                }
             }
         }
         Spacer(Modifier.height(110.dp))
@@ -1682,6 +1747,47 @@ private fun CombineCharDialog(
                                 onSave(cp, preview)
                             }
                         }) { Text("拼好并写入") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateDialog(
+    info: UpdateChecker.Info,
+    currentVersion: String,
+    onDismiss: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.4f))
+            .clickable(enabled = true) { onDismiss() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.clickable(enabled = true) { }) {
+            Card(cornerRadius = 20.dp) {
+                Column(
+                    Modifier.widthIn(min = 240.dp, max = 300.dp).padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Text("发现新版本 v${info.version}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
+                    Spacer(Modifier.height(4.dp))
+                    Text("当前版本 $currentVersion → 最新 v${info.version}", fontSize = 12.sp, color = c.onBackgroundVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Text("点「去下载」会打开浏览器，从 GitHub Releases 下载安装。", fontSize = 12.sp, color = c.onBackgroundVariant)
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(text = "稍后", onClick = onDismiss)
+                        Spacer(Modifier.width(8.dp))
+                        Button(onClick = onDownload) { Text("去下载") }
                     }
                 }
             }

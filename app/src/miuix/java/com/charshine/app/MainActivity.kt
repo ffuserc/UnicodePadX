@@ -889,7 +889,7 @@ private fun MiuixSettingsPage(
         Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 Text("UnicodePadX", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
-                Text("版本 1.43", fontSize = 12.sp, color = c.onBackgroundVariant)
+                Text("版本 1.44", fontSize = 12.sp, color = c.onBackgroundVariant)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "输入 Unicode 码位（如 U+E411）转成字符；系统字体没有字形时，导入含该字形的字体即可显示。也支持把字符转成码位。",

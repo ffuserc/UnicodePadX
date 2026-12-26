@@ -130,9 +130,7 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.SwitchDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Home
 import top.yukonga.miuix.kmp.icon.extended.Recent
-import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Image
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -2297,35 +2295,62 @@ private fun MiuixGlassBottomBar(
 
 @Composable
 private fun NavTabIcon(index: Int, tint: Color) {
-    when (index) {
-        0 -> androidx.compose.material3.Icon(
-            imageVector = MiuixIcons.Home,
-            contentDescription = "主页",
-            tint = tint,
-            modifier = Modifier.size(24.dp),
-        )
-        1 -> Canvas(Modifier.size(22.dp)) {
-            val w = size.width
-            val h = size.height
-            val stroke = w * 0.085f
-            drawCircle(tint, radius = w * 0.36f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = stroke))
-            drawLine(tint, Offset(w * 0.5f, h * 0.28f), Offset(w * 0.5f, h * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
-            drawLine(tint, Offset(w * 0.5f, h * 0.5f), Offset(w * 0.67f, h * 0.6f), strokeWidth = stroke, cap = StrokeCap.Round)
+    Canvas(Modifier.size(24.dp)) {
+        val w = size.width
+        val h = size.height
+        val st = w * 0.075f
+        when (index) {
+            0 -> {
+                // 主页：房子（屋顶 + 墙体 + 门）
+                val roof = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.12f, h * 0.48f)
+                    lineTo(w * 0.5f, h * 0.16f)
+                    lineTo(w * 0.88f, h * 0.48f)
+                }
+                drawPath(roof, tint, style = Stroke(width = st, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawLine(tint, Offset(w * 0.22f, h * 0.44f), Offset(w * 0.22f, h * 0.86f), st, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.78f, h * 0.44f), Offset(w * 0.78f, h * 0.86f), st, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.22f, h * 0.86f), Offset(w * 0.78f, h * 0.86f), st, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.44f, h * 0.86f), Offset(w * 0.44f, h * 0.62f), st, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.56f, h * 0.86f), Offset(w * 0.56f, h * 0.62f), st, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.44f, h * 0.62f), Offset(w * 0.56f, h * 0.62f), st, StrokeCap.Round)
+            }
+            1 -> {
+                // 历史：时钟
+                drawCircle(tint, radius = w * 0.36f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = st))
+                drawLine(tint, Offset(w * 0.5f, h * 0.28f), Offset(w * 0.5f, h * 0.5f), st, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.5f, h * 0.5f), Offset(w * 0.67f, h * 0.6f), st, StrokeCap.Round)
+            }
+            2 -> {
+                // 字体：A
+                drawLine(tint, Offset(w * 0.18f, h * 0.84f), Offset(w * 0.5f, h * 0.16f), st, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.5f, h * 0.16f), Offset(w * 0.82f, h * 0.84f), st, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.3f, h * 0.62f), Offset(w * 0.7f, h * 0.62f), st, StrokeCap.Round)
+            }
+            else -> {
+                // 设置：真正的齿轮（带 8 个齿的封闭外廓 + 中心孔），不是太阳
+                val teeth = 8
+                val outer = w * 0.43f
+                val inner = w * 0.31f
+                val cx = w * 0.5f
+                val cy = h * 0.5f
+                val gp = androidx.compose.ui.graphics.Path()
+                val total = teeth * 4
+                for (i in 0 until total) {
+                    val a = (i * 2.0 * Math.PI / total - Math.PI / 2).toFloat()
+                    val r = when (i % 4) {
+                        0, 1 -> outer
+                        else -> inner
+                    }
+                    val x = cx + r * kotlin.math.cos(a)
+                    val y = cy + r * kotlin.math.sin(a)
+                    if (i == 0) gp.moveTo(x, y) else gp.lineTo(x, y)
+                }
+                gp.close()
+                drawPath(gp, tint, style = Stroke(width = st * 0.85f, join = StrokeJoin.Round))
+                drawCircle(tint, radius = w * 0.15f, center = Offset(cx, cy), style = Stroke(width = st * 0.9f))
+            }
         }
-        2 -> Canvas(Modifier.size(22.dp)) {
-            val w = size.width
-            val h = size.height
-            val stroke = w * 0.085f
-            drawLine(tint, Offset(w * 0.18f, h * 0.84f), Offset(w * 0.5f, h * 0.16f), strokeWidth = stroke, cap = StrokeCap.Round)
-            drawLine(tint, Offset(w * 0.5f, h * 0.16f), Offset(w * 0.82f, h * 0.84f), strokeWidth = stroke, cap = StrokeCap.Round)
-            drawLine(tint, Offset(w * 0.3f, h * 0.62f), Offset(w * 0.7f, h * 0.62f), strokeWidth = stroke, cap = StrokeCap.Round)
-        }
-        else -> androidx.compose.material3.Icon(
-            imageVector = MiuixIcons.Settings,
-            contentDescription = "设置",
-            tint = tint,
-            modifier = Modifier.size(24.dp),
-        )
     }
 }
 

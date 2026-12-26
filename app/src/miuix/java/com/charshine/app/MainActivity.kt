@@ -372,6 +372,8 @@ private fun CharShineMiuix() {
                         UpdateDialog(
                             info = info,
                             currentVersion = versionName,
+                            seedArgb = seedArgb,
+                            dark = dark,
                             onDismiss = { updateInfo = null },
                             onDownload = {
                                 try {
@@ -1795,40 +1797,54 @@ private fun CombineCharDialog(
 private fun UpdateDialog(
     info: UpdateChecker.Info,
     currentVersion: String,
+    seedArgb: Int,
+    dark: Boolean,
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    val c = MiuixTheme.colorScheme
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.4f))
-            .clickable(enabled = true) { onDismiss() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.clickable(enabled = true) { }) {
-            Card(cornerRadius = 20.dp) {
-                Column(
-                    Modifier.widthIn(min = 240.dp, max = 300.dp).padding(horizontal = 16.dp, vertical = 14.dp)
-                ) {
-                    Text("发现新版本 v${info.version}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
-                    Spacer(Modifier.height(4.dp))
-                    Text("当前版本 $currentVersion → 最新 v${info.version}", fontSize = 12.sp, color = c.onBackgroundVariant)
-                    Spacer(Modifier.height(8.dp))
-                    Text("点「去下载」会打开浏览器，从 GitHub Releases 下载安装。", fontSize = 12.sp, color = c.onBackgroundVariant)
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(text = "稍后", onClick = onDismiss)
-                        Spacer(Modifier.width(8.dp))
-                        Button(onClick = onDownload) { Text("去下载") }
-                    }
+    val scheme = remember(seedArgb, dark) { TonalTheme.material(seedArgb, dark) }
+    androidx.compose.material3.MaterialTheme(colorScheme = scheme) {
+        val cs = androidx.compose.material3.MaterialTheme.colorScheme
+        val typo = androidx.compose.material3.MaterialTheme.typography
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(28.dp),
+            containerColor = cs.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            title = {
+                androidx.compose.material3.Text(
+                    "发现新版本 v${info.version}",
+                    style = typo.headlineSmall,
+                    color = cs.onSurface,
+                )
+            },
+            text = {
+                Column {
+                    androidx.compose.material3.Text(
+                        "当前版本 $currentVersion → 最新 v${info.version}",
+                        style = typo.bodyMedium,
+                        color = cs.onSurface,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    androidx.compose.material3.Text(
+                        "点「去下载」用浏览器打开 GitHub Releases 下载安装。",
+                        style = typo.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
                 }
-            }
-        }
+            },
+            confirmButton = {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = onDownload,
+                    shape = RoundedCornerShape(14.dp),
+                ) { androidx.compose.material3.Text("去下载") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = onDismiss) {
+                    androidx.compose.material3.Text("稍后")
+                }
+            },
+        )
     }
 }
 

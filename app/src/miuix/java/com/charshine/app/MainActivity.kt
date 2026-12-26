@@ -1852,11 +1852,6 @@ private fun CombineCharDialog(
     var preview by remember { mutableStateOf<List<List<GlyphPoint>>>(emptyList()) }
     var fetching by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf("") }
-    val examples = listOf(
-        "龘" to listOf("⿱龍⿰龍龍", "上「龍」+ 左下「龍」+ 右下「龍」，共 3 个龍（U+9F98）"),
-        "品" to listOf("⿱口⿰口口", "上「口」+ 左下「口」+ 右下「口」，共 3 个口（U+54C1）"),
-    )
-
     val parts = remember(partsText) { partsText.filter { !it.isWhitespace() }.map { it.toString() } }
     val ids = remember(structureIdx, parts) {
         if (parts.isEmpty()) "" else structChars[structureIdx] + parts.joinToString("")
@@ -1884,7 +1879,7 @@ private fun CombineCharDialog(
         fetching = true
         hint = "正在请求 zi.tools…"
         scope.launch {
-            val r = withContext(Dispatchers.IO) { ZiTools.composeDirect(ids) ?: ZiTools.compose(ids) }
+            val r = withContext(Dispatchers.IO) { ZiTools.compose(ids) }
             fetching = false
             if (r != null && r.first.isNotEmpty()) {
                 preview = r.first
@@ -1925,7 +1920,26 @@ private fun CombineCharDialog(
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         structLabels.forEachIndexed { i, lb ->
-                            MiuixModeChip(lb, structureIdx == i) { structureIdx = i }
+                            val short = lb.substringAfter(' ')
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (structureIdx == i) c.primaryContainer else c.surfaceContainerHigh)
+                                    .clickable { structureIdx = i }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    StructIcon(i, if (structureIdx == i) c.primary else c.onBackgroundVariant)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        short,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (structureIdx == i) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (structureIdx == i) c.primary else c.onSurface,
+                                    )
+                                }
+                            }
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -1942,31 +1956,6 @@ private fun CombineCharDialog(
                         fontSize = 12.sp,
                         color = c.onBackgroundVariant,
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        examples.forEach { (name, info) ->
-                            TextButton(
-                                text = "示例 $name",
-                                onClick = {
-                                    cpText = if (name == "龘") "U+E503" else "U+E504"
-                                    partsText = ""
-                                    structureIdx = 0
-                                    fetching = true
-                                    hint = "正在请求 zi.tools…"
-                                    scope.launch {
-                                        val r = withContext(Dispatchers.IO) { ZiTools.composeDirect(info[0]) }
-                                        fetching = false
-                                        if (r != null && r.first.isNotEmpty()) {
-                                            preview = r.first
-                                            hint = "${info[1]} · ${r.second}"
-                                        } else {
-                                            hint = "zi.tools 没取到字形（检查网络）"
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    }
                     Spacer(Modifier.height(6.dp))
                     Box(
                         Modifier
@@ -2452,6 +2441,47 @@ private fun BiliIcon(tint: Color) {
         // 两个眼睛
         drawLine(tint, Offset(w * 0.36f, h * 0.52f), Offset(w * 0.36f, h * 0.62f), st * 1.4f, StrokeCap.Round)
         drawLine(tint, Offset(w * 0.64f, h * 0.52f), Offset(w * 0.64f, h * 0.62f), st * 1.4f, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun StructIcon(index: Int, tint: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val st = w * 0.07f
+        // 外框（虚线感：用四段短线模拟）
+        fun dashedRect(x0: Float, y0: Float, x1: Float, y1: Float) {
+            val dash = (x1 - x0) / 4f
+            for (k in 0 until 4) {
+                drawLine(tint, Offset(x0 + k * dash, y0), Offset(x0 + k * dash + dash * 0.65f, y0), st, StrokeCap.Round)
+                drawLine(tint, Offset(x0 + k * dash, y1), Offset(x0 + k * dash + dash * 0.65f, y1), st, StrokeCap.Round)
+            }
+            val vdash = (y1 - y0) / 4f
+            for (k in 0 until 4) {
+                drawLine(tint, Offset(x0, y0 + k * vdash), Offset(x0, y0 + k * vdash + vdash * 0.65f), st, StrokeCap.Round)
+                drawLine(tint, Offset(x1, y0 + k * vdash), Offset(x1, y0 + k * vdash + vdash * 0.65f), st, StrokeCap.Round)
+            }
+        }
+        dashedRect(1f, 1f, w - 1f, h - 1f)
+        when (index) {
+            0 -> drawLine(tint, Offset(w / 2, 1f), Offset(w / 2, h - 1f), st)
+            1 -> drawLine(tint, Offset(1f, h / 2), Offset(w - 1f, h / 2), st)
+            2 -> {
+                drawLine(tint, Offset(w * 0.34f, 1f), Offset(w * 0.34f, h - 1f), st)
+                drawLine(tint, Offset(w * 0.67f, 1f), Offset(w * 0.67f, h - 1f), st)
+            }
+            3 -> {
+                drawLine(tint, Offset(1f, h * 0.34f), Offset(w - 1f, h * 0.34f), st)
+                drawLine(tint, Offset(1f, h * 0.67f), Offset(w - 1f, h * 0.67f), st)
+            }
+            4 -> dashedRect(w * 0.35f, 1f, w - 1f, h * 0.65f)      // 左上包
+            5 -> dashedRect(w * 0.35f, h * 0.35f, w - 1f, h - 1f)  // 左下包
+            6 -> dashedRect(w * 0.22f, h * 0.22f, w * 0.78f, h * 0.78f) // 全包
+            7 -> dashedRect(1f, 1f, w - 1f, h * 0.65f)             // 上三包
+            8 -> dashedRect(1f, h * 0.35f, w - 1f, h - 1f)         // 下三包
+            9 -> dashedRect(1f, 1f, w * 0.65f, h - 1f)             // 左三包
+        }
     }
 }
 

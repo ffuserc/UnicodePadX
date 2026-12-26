@@ -130,6 +130,9 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.SwitchDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Home
+import top.yukonga.miuix.kmp.icon.extended.Recent
+import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Image
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -932,6 +935,7 @@ private fun MiuixSettingsPage(
     onOpenImageImport: () -> Unit,
 ) {
     val c = MiuixTheme.colorScheme
+    val ctx = LocalContext.current
     Column(
         Modifier
             .fillMaxSize()
@@ -989,37 +993,55 @@ private fun MiuixSettingsPage(
         }
 
         Spacer(Modifier.height(12.dp))
-        SmallTitle("图片", insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp))
+        SmallTitle("关于", insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp))
         Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clickable { onOpenImageImport() }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(36.dp).clip(CircleShape).background(c.primary.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable {
+                            try {
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/istratiit-ech")))
+                            } catch (t: Throwable) {
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     androidx.compose.material3.Icon(
-                        imageVector = MiuixIcons.Image,
-                        contentDescription = "图片",
+                        imageVector = MiuixIcons.Recent,
+                        contentDescription = "原作者",
                         tint = c.primary,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(24.dp),
                     )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("原作者", fontSize = 15.sp, color = c.onSurface)
+                        Text("t.me/istratiit-ech", fontSize = 11.sp, color = c.onBackgroundVariant)
+                    }
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("图片导入", fontSize = 15.sp, color = c.onSurface)
-                    Text("选图片转黑白两色并写入当前字体", fontSize = 11.sp, color = c.onBackgroundVariant)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clickable {
+                            try {
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/somerandomusername2/AEmulator-Plus")))
+                            } catch (t: Throwable) {
+                            }
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CodeIcon(c.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("GitHub 源代码", fontSize = 15.sp, color = c.onSurface)
+                        Text("github.com/somerandomusername2/AEmulator-Plus", fontSize = 11.sp, color = c.onBackgroundVariant)
+                    }
                 }
             }
         }
-
         Spacer(Modifier.height(12.dp))
-        SmallTitle("关于", insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp))
         Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 Text("UnicodePadX", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
@@ -2161,7 +2183,7 @@ private fun ImageCharDialog(
     }
 }
 
-private val GlassTabLabels = listOf("转换", "历史", "字体", "设置")
+private val GlassTabLabels = listOf("主页", "历史", "字体", "设置")
 
 /** 悬浮液态玻璃胶囊底栏 + 玻璃滑块（Glass Pill Indicator） */
 @Composable
@@ -2275,49 +2297,48 @@ private fun MiuixGlassBottomBar(
 
 @Composable
 private fun NavTabIcon(index: Int, tint: Color) {
-    Canvas(Modifier.size(22.dp)) {
+    when (index) {
+        0 -> androidx.compose.material3.Icon(
+            imageVector = MiuixIcons.Home,
+            contentDescription = "主页",
+            tint = tint,
+            modifier = Modifier.size(24.dp),
+        )
+        1 -> Canvas(Modifier.size(22.dp)) {
+            val w = size.width
+            val h = size.height
+            val stroke = w * 0.085f
+            drawCircle(tint, radius = w * 0.36f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = stroke))
+            drawLine(tint, Offset(w * 0.5f, h * 0.28f), Offset(w * 0.5f, h * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.5f, h * 0.5f), Offset(w * 0.67f, h * 0.6f), strokeWidth = stroke, cap = StrokeCap.Round)
+        }
+        2 -> Canvas(Modifier.size(22.dp)) {
+            val w = size.width
+            val h = size.height
+            val stroke = w * 0.085f
+            drawLine(tint, Offset(w * 0.18f, h * 0.84f), Offset(w * 0.5f, h * 0.16f), strokeWidth = stroke, cap = StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.5f, h * 0.16f), Offset(w * 0.82f, h * 0.84f), strokeWidth = stroke, cap = StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.3f, h * 0.62f), Offset(w * 0.7f, h * 0.62f), strokeWidth = stroke, cap = StrokeCap.Round)
+        }
+        else -> androidx.compose.material3.Icon(
+            imageVector = MiuixIcons.Settings,
+            contentDescription = "设置",
+            tint = tint,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+@Composable
+private fun CodeIcon(tint: Color) {
+    Canvas(Modifier.size(24.dp)) {
         val w = size.width
         val h = size.height
-        val stroke = w * 0.085f
-        when (index) {
-            0 -> {
-                // 转换：双向箭头
-                drawLine(tint, Offset(w * 0.16f, h * 0.34f), Offset(w * 0.84f, h * 0.34f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.66f, h * 0.16f), Offset(w * 0.84f, h * 0.34f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.66f, h * 0.52f), Offset(w * 0.84f, h * 0.34f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.16f, h * 0.66f), Offset(w * 0.84f, h * 0.66f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.34f, h * 0.48f), Offset(w * 0.16f, h * 0.66f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.34f, h * 0.84f), Offset(w * 0.16f, h * 0.66f), strokeWidth = stroke, cap = StrokeCap.Round)
-            }
-            1 -> {
-                // 历史：时钟
-                drawCircle(tint, radius = w * 0.36f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = stroke))
-                drawLine(tint, Offset(w * 0.5f, h * 0.28f), Offset(w * 0.5f, h * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.5f, h * 0.5f), Offset(w * 0.67f, h * 0.6f), strokeWidth = stroke, cap = StrokeCap.Round)
-            }
-            2 -> {
-                // 字体：A
-                drawLine(tint, Offset(w * 0.18f, h * 0.84f), Offset(w * 0.5f, h * 0.16f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.5f, h * 0.16f), Offset(w * 0.82f, h * 0.84f), strokeWidth = stroke, cap = StrokeCap.Round)
-                drawLine(tint, Offset(w * 0.3f, h * 0.62f), Offset(w * 0.7f, h * 0.62f), strokeWidth = stroke, cap = StrokeCap.Round)
-            }
-            else -> {
-                // 设置：齿轮
-                drawCircle(tint, radius = w * 0.2f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = stroke))
-                for (i in 0 until 8) {
-                    val a = Math.toRadians(i * 45.0)
-                    val cs = kotlin.math.cos(a).toFloat()
-                    val sn = kotlin.math.sin(a).toFloat()
-                    drawLine(
-                        tint,
-                        Offset(w * 0.5f + cs * w * 0.3f, h * 0.5f + sn * h * 0.3f),
-                        Offset(w * 0.5f + cs * w * 0.42f, h * 0.5f + sn * h * 0.42f),
-                        strokeWidth = stroke,
-                        cap = StrokeCap.Round,
-                    )
-                }
-            }
-        }
+        val st = w * 0.09f
+        drawLine(tint, Offset(w * 0.36f, h * 0.24f), Offset(w * 0.14f, h * 0.5f), st, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.14f, h * 0.5f), Offset(w * 0.36f, h * 0.76f), st, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.64f, h * 0.24f), Offset(w * 0.86f, h * 0.5f), st, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.86f, h * 0.5f), Offset(w * 0.64f, h * 0.76f), st, StrokeCap.Round)
     }
 }
 

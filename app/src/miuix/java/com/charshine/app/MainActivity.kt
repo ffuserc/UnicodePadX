@@ -586,13 +586,13 @@ private fun MiuixSingleResult(
                     .fillMaxWidth()
                     .height(170.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(c.surfaceContainerHigh),
+                    .background(Color.White),
                 contentAlignment = Alignment.Center,
             ) {
                 if (customText != null) {
-                    Text(customText, fontSize = 56.sp, color = c.onSurface)
+                    Text(customText, fontSize = 56.sp, color = Color.Black)
                 } else if (glyphOk) {
-                    CharGlyphView(info.text, font, fontStore, Modifier.fillMaxSize(), c.onSurface)
+                    CharGlyphView(info.text, font, fontStore, Modifier.fillMaxSize(), Color.Black)
                 } else {
                     Box(
                         Modifier
@@ -688,7 +688,7 @@ private fun MiuixSmallResult(
                 contentAlignment = Alignment.Center,
             ) {
                 if (ok) {
-                    CharGlyphView(info.text, font, fontStore, Modifier.fillMaxSize(), c.onSurface, 26f, autoSize = false)
+                    CharGlyphView(info.text, font, fontStore, Modifier.fillMaxSize(), Color.Black, 26f, autoSize = false)
                 } else {
                     Text("□", fontSize = 22.sp, color = c.onBackgroundVariant)
                 }
@@ -1685,7 +1685,7 @@ private fun CharMapRow(
                 Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
-                CharGlyphView(UnicodeInfo.textOf(cp), font, fontStore, Modifier.fillMaxSize(), c.onSurface, 18f, autoSize = false)
+                CharGlyphView(UnicodeInfo.textOf(cp), font, fontStore, Modifier.fillMaxSize(), Color.Black, 18f, autoSize = false)
             }
             Spacer(Modifier.width(10.dp))
             Text(
@@ -1777,8 +1777,9 @@ private fun DrawCharDialog(
                         value = cpText,
                         onValueChange = { cpText = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = "码位（如 U+E500）",
+                        label = "码位（如 U+1FAEA）",
                         singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp),
                     )
                     Spacer(Modifier.height(8.dp))
                     Box(
@@ -1837,8 +1838,8 @@ private fun DrawCharDialog(
                             val cp = UnicodeInfo.parseCodes(cpText)?.firstOrNull()
                             if (cp == null) {
                                 Toast.makeText(ctx, "码位无效，填 U+E500 这样的形式", Toast.LENGTH_SHORT).show()
-                            } else if (cp > 0xFFFE || UnicodeInfo.isSurrogate(cp)) {
-                                Toast.makeText(ctx, "只支持 U+0000–U+FFFE（BMP）的码位", Toast.LENGTH_SHORT).show()
+                            } else if (cp > 0xFFFFF || UnicodeInfo.isSurrogate(cp)) {
+                                Toast.makeText(ctx, "只支持 U+0000–U+FFFFF 的码位", Toast.LENGTH_SHORT).show()
                             } else if (strokes.isEmpty()) {
                                 Toast.makeText(ctx, "请先在画板上画字形", Toast.LENGTH_SHORT).show()
                             } else {
@@ -1933,8 +1934,9 @@ private fun CombineCharDialog(
                         value = cpText,
                         onValueChange = { cpText = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = "码位（如 U+E501）",
+                        label = "码位（如 U+1FAEA）",
                         singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp),
                     )
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2026,8 +2028,8 @@ private fun CombineCharDialog(
                             val cp = UnicodeInfo.parseCodes(cpText)?.firstOrNull()
                             if (cp == null) {
                                 Toast.makeText(ctx, "码位无效，填 U+E501 这样的形式", Toast.LENGTH_SHORT).show()
-                            } else if (cp > 0xFFFE || UnicodeInfo.isSurrogate(cp)) {
-                                Toast.makeText(ctx, "只支持 U+0000–U+FFFE（BMP）的码位", Toast.LENGTH_SHORT).show()
+                            } else if (cp > 0xFFFFF || UnicodeInfo.isSurrogate(cp)) {
+                                Toast.makeText(ctx, "只支持 U+0000–U+FFFFF 的码位", Toast.LENGTH_SHORT).show()
                             } else if (preview.isEmpty()) {
                                 Toast.makeText(ctx, "还没有字形预览，先填部件或联网拼字", Toast.LENGTH_SHORT).show()
                             } else {
@@ -2129,31 +2131,46 @@ private fun ImageCharDialog(
     var contours by remember { mutableStateOf<List<List<GlyphPoint>>>(emptyList()) }
     var srcBmp by remember { mutableStateOf<Bitmap?>(null) }
     var inverted by remember { mutableStateOf(false) }
+    var processing by remember { mutableStateOf(false) }
 
-    fun applyBinarize(bmp: Bitmap, inv: Boolean) {
+    fun applyBinarize(bmp: Bitmap, inv: Boolean, done: (() -> Unit)? = null) {
+        processing = true
         scope.launch {
             val r = withContext(Dispatchers.IO) {
                 try {
-                    val im = ImageGlyph.binarize(bmp, 512, inv)
-                    Triple(im, ImageGlyph.previewBitmap(im), ImageGlyph.toContours(im))
+                    val im = ImageGlyph.binarize(bmp, 1024, inv)
+                    val c = ImageGlyph.toContours(im)
+                    Triple(im, ImageGlyph.previewBitmap(im), c)
                 } catch (t: Throwable) {
                     null
                 }
             }
+            processing = false
             if (r != null) {
                 img = r.first
                 preview = r.second
                 contours = r.third
+            } else {
+                Toast.makeText(ctx, "图片处理失败，换一张试试", Toast.LENGTH_SHORT).show()
             }
+            done?.invoke()
         }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            processing = true
             scope.launch {
                 val bmp = withContext(Dispatchers.IO) {
                     try {
-                        ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                        ctx.contentResolver.openInputStream(uri)?.use { raw ->
+                            val opt = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeStream(raw, null, opt)
+                            val m = maxOf(opt.outWidth, opt.outHeight)
+                            val sample = maxOf(1, m / 1024)
+                            val opt2 = BitmapFactory.Options().apply { inSampleSize = sample }
+                            ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opt2) }
+                        }
                     } catch (t: Throwable) {
                         null
                     }
@@ -2161,8 +2178,10 @@ private fun ImageCharDialog(
                 if (bmp != null) {
                     srcBmp = bmp
                     inverted = false
+                    processing = false
                     applyBinarize(bmp, false)
                 } else {
+                    processing = false
                     Toast.makeText(ctx, "读不出这张图片", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -2236,9 +2255,10 @@ private fun ImageCharDialog(
                     TextField(
                         value = cpText,
                         onValueChange = { cpText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = "码位（如 U+E502）",
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 62.dp),
+                        label = "码位（如 U+1FAEA，支持 U+0000–U+FFFFF）",
                         singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp),
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(
@@ -2248,18 +2268,23 @@ private fun ImageCharDialog(
                     ) {
                         TextButton(text = "取消", onClick = onDismiss)
                         Spacer(Modifier.width(8.dp))
-                        Button(onClick = {
-                            val cp = UnicodeInfo.parseCodes(cpText)?.firstOrNull()
-                            if (cp == null) {
-                                Toast.makeText(ctx, "码位无效，填 U+E502 这样的形式", Toast.LENGTH_SHORT).show()
-                            } else if (cp > 0xFFFE || UnicodeInfo.isSurrogate(cp)) {
-                                Toast.makeText(ctx, "只支持 U+0000–U+FFFE（BMP）的码位", Toast.LENGTH_SHORT).show()
-                            } else if (contours.isEmpty()) {
-                                Toast.makeText(ctx, "先选一张图片（要有黑色笔画）", Toast.LENGTH_SHORT).show()
-                            } else {
-                                onSave(cp, contours)
-                            }
-                        }) { Text("保存并写入") }
+                        Button(
+                            onClick = {
+                                val cp = UnicodeInfo.parseCodes(cpText)?.firstOrNull()
+                                if (cp == null) {
+                                    Toast.makeText(ctx, "码位无效，填 U+E502 这样的形式", Toast.LENGTH_SHORT).show()
+                                } else if (cp > 0xFFFFF || UnicodeInfo.isSurrogate(cp)) {
+                                    Toast.makeText(ctx, "只支持 U+0000–U+FFFFF 的码位", Toast.LENGTH_SHORT).show()
+                                } else if (processing) {
+                                    Toast.makeText(ctx, "图片还在处理，请稍等一下", Toast.LENGTH_SHORT).show()
+                                } else if (contours.isEmpty()) {
+                                    Toast.makeText(ctx, "请先选择一张图片（等预览出来后再保存）", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    onSave(cp, contours)
+                                }
+                            },
+                            enabled = !processing,
+                        ) { Text(if (processing) "处理中…" else "保存并写入") }
                     }
                 }
             }

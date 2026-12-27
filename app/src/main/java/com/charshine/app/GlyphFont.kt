@@ -258,7 +258,7 @@ object GlyphFont {
     }
 
     fun buildFont(glyphs: Map<Int, List<List<GlyphPoint>>>): ByteArray {
-        val cps = glyphs.keys.filter { it in 0..0xFFFE }.sorted()
+        val cps = glyphs.keys.filter { it in 0..0xFFFFF && !isSurrogate(it) }.sorted()
         val numGlyphs = cps.size + 1
 
         // glyf + loca
@@ -428,46 +428,75 @@ object GlyphFont {
         return font
     }
 
+    private fun isSurrogate(cp: Int): Boolean = cp in 0xD800..0xDFFF
+
     private fun buildCmap(cps: List<Int>, numGlyphs: Int): ByteArray {
-        // 每个码位一个 segment + 末尾 0xFFFF
+        // 两个子表：format 4（BMP，兼容旧设备）+ format 12（全码位 U+0000–U+FFFFF）
+        val bmp = cps.filter { it <= 0xFFFF }
+        val f4 = buildCmapFormat4(bmp)
+        val f12 = buildCmapFormat12(cps)
+        val b = Buf()
+        b.u16(0) // version
+        b.u16(2) // numTables
+        b.u16(3); b.u16(1); b.u32(12)          // format 4, platform 3/1
+        b.u16(3); b.u16(10); b.u32(12 + f4.size) // format 12, platform 3/10
+        b.bytes(f4)
+        b.bytes(f12)
+        return b.toByteArray()
+    }
+
+    private fun buildCmapFormat4(cps: List<Int>): ByteArray {
         val segs = cps.size + 1
         val segCountX2 = segs * 2
         val length = 16 + segs * 8
         val b = Buf()
-        b.u16(0) // version
-        b.u16(1) // numTables
-        b.u16(3) // platformID
-        b.u16(1) // encodingID
-        b.u32(12) // offset
-        // format 4 subtable
         b.u16(4)
         b.u16(length)
         b.u16(0)
         b.u16(segCountX2)
         var sr = 1
         var es = 0
-        while (sr * 2 <= segs) {
-            sr *= 2
-            es++
-        }
+        while (sr * 2 <= segs) { sr *= 2; es++ }
         b.u16(sr * 2)
         b.u16(es)
         b.u16(segCountX2 - sr * 2)
-        // endCode
         for (cp in cps) b.u16(cp)
         b.u16(0xFFFF)
-        b.u16(0) // reservedPad
-        // startCode
+        b.u16(0)
         for (cp in cps) b.u16(cp)
         b.u16(0xFFFF)
-        // idDelta
-        for (i in cps.indices) {
-            val gid = i + 1
-            b.s16((gid - cps[i]) and 0xFFFF)
-        }
+        for (i in cps.indices) b.s16(((i + 1) - cps[i]) and 0xFFFF)
         b.s16(1)
-        // idRangeOffset
         for (i in 0 until segs) b.u16(0)
+        return b.toByteArray()
+    }
+
+    private fun buildCmapFormat12(cps: List<Int>): ByteArray {
+        // 合并连续 (cp, gid) 段为 group
+        val groups = ArrayList<Triple<Int, Int, Int>>()
+        var i = 0
+        while (i < cps.size) {
+            val st = cps[i]
+            val gid = i + 1
+            var en = st
+            var j = i + 1
+            while (j < cps.size && cps[j] == cps[j - 1] + 1) {
+                en = cps[j]
+                j++
+            }
+            groups.add(Triple(st, en, gid))
+            i = j
+        }
+        val length = 16 + groups.size * 12
+        val b = Buf()
+        b.u16(12)
+        b.u16(0)
+        b.u32(length)
+        b.u32(0)
+        b.u32(groups.size)
+        for ((st, en, gid) in groups) {
+            b.u32(st); b.u32(en); b.u32(gid)
+        }
         return b.toByteArray()
     }
 
@@ -528,7 +557,25 @@ object GlyphFont {
             for (i in 0 until numSub) {
                 val rec = cmapOff + 4 + i * 8
                 val sub = cmapOff + b.getInt(rec + 4)
-                if ((b.getShort(sub).toInt() and 0xFFFF) != 4) continue
+                val fmt = b.getShort(sub).toInt() and 0xFFFF
+                if (fmt == 12) {
+                    val nGroups = b.getInt(sub + 12)
+                    if (nGroups in 0..200000) {
+                        for (g in 0 until nGroups) {
+                            val gp = sub + 16 + g * 12
+                            val st = b.getInt(gp)
+                            val en = b.getInt(gp + 4)
+                            val gidStart = b.getInt(gp + 8)
+                            if (st < 0 || en > 0x10FFFF || st > en) continue
+                            for (cp in st..en) {
+                                val gid = gidStart + (cp - st)
+                                if (gid > 0 && gid < 0xFFFF) cpToGid[cp] = gid
+                            }
+                        }
+                    }
+                    break
+                }
+                if (fmt != 4) continue
                 val segCount = (b.getShort(sub + 6).toInt() and 0xFFFF) / 2
                 val endOff = sub + 14
                 val startOff = endOff + segCount * 2 + 2

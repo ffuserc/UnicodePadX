@@ -20,7 +20,7 @@ object ImageGlyph {
     )
 
     /** 等比缩放到 maxSize 以内，计算黑白预览与 0..1 墨浓度场；invert 手动反色 */
-    fun binarize(src: Bitmap, maxSize: Int = 512, invert: Boolean = false): Img {
+    fun binarize(src: Bitmap, maxSize: Int = 1024, invert: Boolean = false): Img {
         val sw = src.width
         val sh = src.height
         if (sw <= 0 || sh <= 0) return Img(0, 0, BooleanArray(0), FloatArray(0))
@@ -220,8 +220,8 @@ object ImageGlyph {
         // 2 轮 Chaikin 平滑 + 精细简化：曲线圆润、无像素台阶
         val out = ArrayList<List<GlyphPoint>>()
         for (l in scaled) {
-            var pts = chaikin(l, 2)
-            pts = simplifyClosed(pts, 0.8f)
+            var pts = chaikin(l, 3)
+            pts = simplifyClosed(pts, 0.5f)
             if (pts.size >= 3) out.add(pts.map { GlyphPoint(it.x.toInt(), it.y.toInt()) })
         }
         return out

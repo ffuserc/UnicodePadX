@@ -1717,6 +1717,8 @@ private fun MiuixCharMapPage(
                                 font = if (isCustom) customEntry else font,
                                 isCustom = isCustom,
                                 fontStore = fontStore,
+                                customCps = customCps,
+                                customFontFile = customFontFile,
                                 onCopyChar = {
                                     clipboard.setText(AnnotatedString(UnicodeInfo.textOf(cp)))
                                     Toast.makeText(ctx, "已复制字符 ${UnicodeInfo.formatCp(cp)}", Toast.LENGTH_SHORT).show()
@@ -1770,6 +1772,8 @@ private fun CharMapRow(
     font: FontStore.FontEntry?,
     isCustom: Boolean,
     fontStore: FontStore,
+    customCps: Set<Int>,
+    customFontFile: File,
     onCopyChar: () -> Unit,
     onCopyCode: () -> Unit,
 ) {
@@ -1810,7 +1814,34 @@ private fun CharMapRow(
                 Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
-                CharGlyphView(UnicodeInfo.textOf(cp), font, fontStore, Modifier.fillMaxSize(), Color.Black, 18f, autoSize = false)
+                if (isCustom) {
+                    val glyphs = remember(cp, customCps) {
+                        try {
+                            if (customFontFile.exists()) GlyphFont.readOwnFont(customFontFile.readBytes())[cp]
+                            else null
+                        } catch (t: Throwable) { null }
+                    }
+                    if (glyphs != null && glyphs.isNotEmpty()) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val k = minOf(size.width / 1000f, size.height / 800f)
+                            val ox = (size.width - 1000f * k) / 2f
+                            val oy = (size.height - 800f * k) / 2f
+                            val path = Path()
+                            glyphs.forEach { ct ->
+                                if (ct.isNotEmpty()) {
+                                    path.moveTo(ox + ct[0].x * k, oy + (800 - ct[0].y) * k)
+                                    for (i in 1 until ct.size) path.lineTo(ox + ct[i].x * k, oy + (800 - ct[i].y) * k)
+                                    path.close()
+                                }
+                            }
+                            drawPath(path, Color.Black)
+                        }
+                    } else {
+                        CharGlyphView(UnicodeInfo.textOf(cp), font, fontStore, Modifier.fillMaxSize(), Color.Black, 18f, autoSize = false)
+                    }
+                } else {
+                    CharGlyphView(UnicodeInfo.textOf(cp), font, fontStore, Modifier.fillMaxSize(), Color.Black, 18f, autoSize = false)
+                }
             }
             Spacer(Modifier.width(10.dp))
             Text(

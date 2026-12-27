@@ -2134,7 +2134,7 @@ private fun ImageCharDialog(
         scope.launch {
             val r = withContext(Dispatchers.IO) {
                 try {
-                    val im = ImageGlyph.binarize(bmp, 96, inv)
+                    val im = ImageGlyph.binarize(bmp, 256, inv)
                     Triple(im, ImageGlyph.previewBitmap(im), ImageGlyph.toContours(im))
                 } catch (t: Throwable) {
                     null

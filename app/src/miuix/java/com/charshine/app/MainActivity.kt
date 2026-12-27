@@ -286,17 +286,6 @@ private fun CharShineMiuix() {
             } catch (t: Throwable) {
             }
         }
-        val keys: Set<Int> = withContext(Dispatchers.IO) {
-            try {
-                if (customFontFile.exists()) GlyphFont.readOwnFont(customFontFile.readBytes()).keys.toSet()
-                else emptySet()
-            } catch (t: Throwable) {
-                emptySet()
-            }
-        }
-        customCps = keys
-        customEntry = if (keys.isEmpty()) null
-        else FontStore.FontEntry("file:${customFontFile.absolutePath}", "手绘", file = customFontFile)
         val om = HashMap<Int, String>()
         for (line in (prefs.getString("cg_owner", "") ?: "").split("\n")) {
             if (line.isBlank()) continue
@@ -306,6 +295,18 @@ private fun CharShineMiuix() {
             om[cp] = line.substring(i + 1)
         }
         customOwners = om
+        var keys: Set<Int> = withContext(Dispatchers.IO) {
+            try {
+                if (customFontFile.exists()) GlyphFont.readOwnFont(customFontFile.readBytes()).keys.toSet()
+                else emptySet()
+            } catch (t: Throwable) {
+                emptySet()
+            }
+        }
+        if (keys.isEmpty()) keys = om.keys.toSet()
+        customCps = keys
+        customEntry = if (keys.isEmpty()) null
+        else FontStore.FontEntry("file:${customFontFile.absolutePath}", "手绘", file = customFontFile)
     }
 
     CompositionLocalProvider(LocalSquircleEnabled provides false) {

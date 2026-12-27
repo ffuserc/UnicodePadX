@@ -433,7 +433,7 @@ object GlyphFont {
     private fun buildCmap(cps: List<Int>, numGlyphs: Int): ByteArray {
         // 两个子表：format 4（BMP，兼容旧设备）+ format 12（全码位 U+0000–U+FFFFF）
         val bmp = cps.filter { it <= 0xFFFF }
-        val f4 = buildCmapFormat4(bmp)
+        val f4 = buildCmapFormat4(cps.filter { it <= 0xFFFF })
         val f12 = buildCmapFormat12(cps)
         val b = Buf()
         b.u16(0) // version

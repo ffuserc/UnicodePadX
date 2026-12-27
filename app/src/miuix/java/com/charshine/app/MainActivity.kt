@@ -673,16 +673,16 @@ private fun MiuixSingleResult(
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (glyphOk || customText != null) c.primary else c.error))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (glyphOk || customText != null || customGlyphs.containsKey(cp)) c.primary else c.error))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     when {
                         customText != null -> "使用自定义字显示：$customText"
-                        glyphOk -> "当前字体可以显示这个字符"
+                        glyphOk || customGlyphs.containsKey(cp) -> "当前字体可以显示这个字符"
                         else -> "当前字体没有这个字符的字形（显示成方框）"
                     },
                     fontSize = 12.sp,
-                    color = if (glyphOk || customText != null) c.onBackgroundVariant else c.error,
+                    color = if (glyphOk || customText != null || customGlyphs.containsKey(cp)) c.onBackgroundVariant else c.error,
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -747,7 +747,23 @@ private fun MiuixSmallResult(
                 Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(c.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
-                if (ok) {
+                val own = customGlyphs[cp]
+                if (own != null && own.isNotEmpty()) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val k = minOf(size.width / 1000f, size.height / 800f)
+                        val ox = (size.width - 1000f * k) / 2f
+                        val oy = (size.height - 800f * k) / 2f
+                        val path = Path()
+                        own.forEach { ct ->
+                            if (ct.isNotEmpty()) {
+                                path.moveTo(ox + ct[0].x * k, oy + (800 - ct[0].y) * k)
+                                for (i in 1 until ct.size) path.lineTo(ox + ct[i].x * k, oy + (800 - ct[i].y) * k)
+                                path.close()
+                            }
+                        }
+                        drawPath(path, Color.Black)
+                    }
+                } else if (ok) {
                     CharGlyphView(info.text, font, fontStore, Modifier.fillMaxSize(), Color.Black, 26f, autoSize = false)
                 } else {
                     Text("□", fontSize = 22.sp, color = c.onBackgroundVariant)

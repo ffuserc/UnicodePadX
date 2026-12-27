@@ -173,6 +173,13 @@ private fun CharShineMiuix() {
     var page by remember { mutableStateOf(0) }
     var cmapFont by remember { mutableStateOf<FontStore.FontEntry?>(null) }
     var welcomeShown by remember { mutableStateOf(prefs.getBoolean("welcome_shown", false)) }
+    var welcomeReturnToSettings by remember { mutableStateOf(false) }
+    var storageGranted by remember { mutableStateOf(false) }
+    val requestStorage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        storageGranted = granted
+        if (granted) Toast.makeText(ctx, "已获得文件读取权限", Toast.LENGTH_SHORT).show()
+        else Toast.makeText(ctx, "未授权，仍可通过系统选择器导入", Toast.LENGTH_SHORT).show()
+    }
     var disclaimerOpen by remember { mutableStateOf(false) }
     var pendingImageImport by remember { mutableStateOf(false) }
     val customFontFile = remember { File(ctx.filesDir, "glyphs/custom.ttf") }
@@ -388,7 +395,7 @@ private fun CharShineMiuix() {
                                     page = 4
                                 },
                                 onOpenDisclaimer = { disclaimerOpen = true },
-                                onReopenWelcome = { welcomeShown = false },
+                                onReopenWelcome = { welcomeShown = false; welcomeReturnToSettings = true },
                             )
                         }
                     }
@@ -419,17 +426,27 @@ private fun CharShineMiuix() {
                             },
                         )
                     }
-                    if (disclaimerOpen) DisclaimerPage(onBack = { disclaimerOpen = false })
                     if (!welcomeShown) WelcomePage(
                         versionName = versionName,
-                        onFinish = { ok ->
-                            if (ok) {
-                                welcomeShown = true
-                                prefs.edit().putBoolean("welcome_shown", true).apply()
+                        fromSettings = welcomeReturnToSettings,
+                        storageGranted = storageGranted,
+                        onRequestStorage = {
+                            if (Build.VERSION.SDK_INT <= 28) {
+                                requestStorage.launch(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                            } else {
+                                storageGranted = true
+                                Toast.makeText(ctx, "Android 11+ 使用系统选择器，无需存储权限", Toast.LENGTH_SHORT).show()
                             }
+                        },
+                        onFinish = { ok ->
+                            welcomeShown = true
+                            prefs.edit().putBoolean("welcome_shown", true).apply()
+                            if (welcomeReturnToSettings && !ok) page = 3
+                            welcomeReturnToSettings = false
                         },
                         onOpenDisclaimer = { disclaimerOpen = true },
                     )
+                    if (disclaimerOpen) DisclaimerPage(onBack = { disclaimerOpen = false })
                     if (loading) MiuixLoadingOverlay(loadingText)
                 }
             }
@@ -2230,12 +2247,16 @@ private fun DisclaimerPage(onBack: () -> Unit) {
 @Composable
 private fun WelcomePage(
     versionName: String,
+    fromSettings: Boolean,
+    storageGranted: Boolean,
+    onRequestStorage: () -> Unit,
     onFinish: (Boolean) -> Unit,
     onOpenDisclaimer: () -> Unit,
 ) {
     val c = MiuixTheme.colorScheme
     var step by remember { mutableStateOf(0) }
     var agreed by remember { mutableStateOf(false) }
+    var localDisclaimer by remember { mutableStateOf(false) }
 
     Box(
         Modifier
@@ -2244,26 +2265,28 @@ private fun WelcomePage(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
+        // 主要内容居中（参考图：内容块在上中部，底部固定按钮）
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(80.dp))
             when (step) {
                 0 -> {
-                    // 第 1 步：欢迎（居中卡片 + 应用图标）
-                    Card(Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        cornerRadius = 24.dp,
+                    ) {
                         Column(
-                            Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
+                            Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Image(
                                 painter = painterResource(com.charshine.app.R.drawable.unicodepadx_icon),
                                 contentDescription = "UnicodePadX 图标",
-                                modifier = Modifier.size(108.dp).clip(RoundedCornerShape(24.dp)),
+                                modifier = Modifier.size(112.dp).clip(RoundedCornerShape(24.dp)),
                                 contentScale = ContentScale.Fit,
                             )
                             Spacer(Modifier.height(16.dp))
@@ -2280,121 +2303,139 @@ private fun WelcomePage(
                     }
                 }
                 1 -> {
-                    // 第 2 步：必要权限
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(c.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            androidx.compose.material3.Icon(
-                                imageVector = MiuixIcons.Info,
-                                contentDescription = "权限",
-                                tint = c.primary,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("配置必要权限", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
-                            Text("开始体验前，请先了解基本访问权限。", fontSize = 12.sp, color = c.onBackgroundVariant)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Card(Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                    Column(Modifier.fillMaxWidth()) {
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                            Modifier.fillMaxWidth().padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            androidx.compose.material3.Icon(
-                                imageVector = MiuixIcons.Link,
-                                contentDescription = "网络",
-                                tint = c.primary,
-                                modifier = Modifier.size(24.dp),
-                            )
+                            Box(
+                                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(c.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                androidx.compose.material3.Icon(
+                                    imageVector = MiuixIcons.Info,
+                                    contentDescription = "权限",
+                                    tint = c.primary,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("网络访问", fontSize = 15.sp, color = c.onSurface)
-                                Text("用于检查 GitHub 更新与 zi.tools 组字", fontSize = 11.sp, color = c.onBackgroundVariant)
+                                Text("配置必要权限", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
+                                Text("开始体验前，请点按下方卡片申请基本访问权限。", fontSize = 12.sp, color = c.onBackgroundVariant)
                             }
                         }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Card(Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Spacer(Modifier.height(12.dp))
+                        // 第二页卡片加宽（页面左右 16dp，卡片满宽）
+                        Card(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onRequestStorage() },
+                            cornerRadius = 18.dp,
                         ) {
-                            androidx.compose.material3.Icon(
-                                imageVector = MiuixIcons.File,
-                                contentDescription = "文件",
-                                tint = c.primary,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("文件读取", fontSize = 15.sp, color = c.onSurface)
-                                Text("通过系统选择器导入字体与图片，不直接读取全部存储", fontSize = 11.sp, color = c.onBackgroundVariant)
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                androidx.compose.material3.Icon(
+                                    imageVector = MiuixIcons.File,
+                                    contentDescription = "文件读取",
+                                    tint = c.primary,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("文件读取", fontSize = 15.sp, color = c.onSurface)
+                                    Text("点此申请权限，用于导入字体与图片", fontSize = 11.sp, color = c.onBackgroundVariant)
+                                }
+                                Text(
+                                    if (storageGranted) "✓ 已授权" else "申请",
+                                    fontSize = 12.sp,
+                                    color = if (storageGranted) c.primary else c.onBackgroundVariant,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Card(Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                androidx.compose.material3.Icon(
+                                    imageVector = MiuixIcons.Link,
+                                    contentDescription = "网络访问",
+                                    tint = c.primary,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("网络访问", fontSize = 15.sp, color = c.onSurface)
+                                    Text("用于检查 GitHub 更新与 zi.tools 组字（安装时已声明）", fontSize = 11.sp, color = c.onBackgroundVariant)
+                                }
+                                Text("✓", fontSize = 14.sp, color = c.primary)
                             }
                         }
                     }
                 }
                 else -> {
-                    // 第 3 步：使用须知与免责声明
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(c.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            androidx.compose.material3.Icon(
-                                imageVector = MiuixIcons.Info,
-                                contentDescription = "免责声明",
-                                tint = c.primary,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("使用须知与免责声明", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
-                            Text("开始使用前，请务必了解以下内容。", fontSize = 12.sp, color = c.onBackgroundVariant)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Card(Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                            Text(
-                                "本软件仅供学习交流使用；按「现状」提供，不保证准确性、完整性和可用性；使用风险由用户自行承担；第三方链接、字体与服务归原方所有；不得用于违法用途；如有侵权请联系删除。",
-                                fontSize = 13.sp,
-                                color = c.onBackgroundVariant,
-                                lineHeight = 21.sp,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            androidx.compose.material3.TextButton(onClick = onOpenDisclaimer) { Text("查看完整免责声明") }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Card(Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                    Column(Modifier.fillMaxWidth()) {
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                            Modifier.fillMaxWidth().padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("我已阅读并同意", fontSize = 15.sp, color = c.onSurface)
-                                Text("仅供学习交流，使用风险自负", fontSize = 11.sp, color = c.onBackgroundVariant)
+                            Box(
+                                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(c.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                androidx.compose.material3.Icon(
+                                    imageVector = MiuixIcons.Info,
+                                    contentDescription = "免责声明",
+                                    tint = c.primary,
+                                    modifier = Modifier.size(24.dp),
+                                )
                             }
-                            ExpressSwitch(checked = agreed, onCheckedChange = { agreed = it })
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("使用须知与免责声明", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
+                                Text("开始使用前，请务必了解以下内容。", fontSize = 12.sp, color = c.onBackgroundVariant)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Card(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { localDisclaimer = true },
+                            cornerRadius = 18.dp,
+                        ) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                                Text(
+                                    "本软件仅供学习交流使用；按「现状」提供，不保证准确性、完整性和可用性；使用风险由用户自行承担；第三方链接、字体与服务归原方所有；不得用于违法用途；如有侵权请联系删除。",
+                                    fontSize = 13.sp,
+                                    color = c.onBackgroundVariant,
+                                    lineHeight = 21.sp,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                androidx.compose.material3.TextButton(onClick = { localDisclaimer = true }) { Text("查看完整免责声明") }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Card(Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("我已阅读并同意", fontSize = 15.sp, color = c.onSurface)
+                                    Text("仅供学习交流，使用风险自负", fontSize = 11.sp, color = c.onBackgroundVariant)
+                                }
+                                ExpressSwitch(checked = agreed, onCheckedChange = { agreed = it })
+                            }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(40.dp))
         }
-        // 底部两颗胶囊按钮（返回 / 下一步 / 开始体验）
+        // 底部按钮：第一页如果是从设置进入则显示「返回」可退回设置；首次进入第一页「返回」跳过导览
         Row(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -2403,10 +2444,17 @@ private fun WelcomePage(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             androidx.compose.material3.FilledTonalButton(
-                onClick = { if (step == 0) onFinish(false) else step-- },
+                onClick = {
+                    if (step == 0) {
+                        onFinish(false)
+                        if (fromSettings) {
+                            // 从设置进导览时，返回不会丢弃 welcomeShown
+                        }
+                    } else step--
+                },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 shape = RoundedCornerShape(24.dp),
-            ) { Text("返回") }
+            ) { Text(if (step == 0 && fromSettings) "返回设置" else if (step == 0) "跳过" else "返回") }
             androidx.compose.material3.FilledTonalButton(
                 onClick = {
                     if (step < 2) step++
@@ -2416,6 +2464,9 @@ private fun WelcomePage(
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 shape = RoundedCornerShape(24.dp),
             ) { Text(if (step < 2) "下一步" else "开始体验") }
+        }
+        if (localDisclaimer) {
+            DisclaimerPage(onBack = { localDisclaimer = false })
         }
     }
 }

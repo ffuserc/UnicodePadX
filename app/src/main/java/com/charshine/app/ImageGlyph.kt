@@ -131,7 +131,7 @@ object ImageGlyph {
         val next = HashMap<Long, Long>()
         val edges = ArrayList<Long>()
         fun edgeId(x: Int, y: Int, horiz: Boolean): Long =
-            (y.toLong() shl 21) or (x.toLong() shl 1) or if (horiz) 0L else 1L
+            (y.toLong() shl 22) or (x.toLong() shl 1) or if (horiz) 0L else 1L
 
         for (y in 0 until ph - 1) {
             for (x in 0 until pw - 1) {
@@ -165,12 +165,17 @@ object ImageGlyph {
                 }
             }
         }
-        if (edges.isEmpty()) return emptyList()
+        if (edges.isEmpty()) {
+            val binary = Img(w, h, img.ink, FloatArray(w * h) { if (img.ink[it]) 1f else 0f })
+            val fb = marchingBinary(binary)
+            if (fb.isNotEmpty()) return fb
+            return toRunContours(img)
+        }
 
         fun pointOf(id: Long): Pt {
             val horiz = (id and 1L) == 0L
-            val x = ((id shr 1) and 0x3FFFFFL).toInt()
-            val y = (id shr 21).toInt()
+            val x = ((id shr 1) and 0x1FFFFFL).toInt()
+            val y = (id shr 22).toInt()
             return if (horiz) {
                 val a = v(x, y)
                 val b = v(x + 1, y)
@@ -201,7 +206,12 @@ object ImageGlyph {
             }
             if (loop.size >= 3) loops.add(loop)
         }
-        if (loops.isEmpty()) return emptyList()
+        if (loops.isEmpty()) {
+            val binary = Img(w, h, img.ink, FloatArray(w * h) { if (img.ink[it]) 1f else 0f })
+            val fb = marchingBinary(binary)
+            if (fb.isNotEmpty()) return fb
+            return toRunContours(img)
+        }
 
         val sorted = loops.map { l -> l to signedArea(l) }.sortedByDescending { abs(it.second) }
         val oriented = ArrayList<List<Pt>>()
@@ -233,6 +243,105 @@ object ImageGlyph {
             var pts = chaikin(l, 3)
             pts = simplifyClosed(pts, 0.5f)
             if (pts.size >= 3) out.add(pts.map { GlyphPoint(it.x.toInt(), it.y.toInt()) })
+        }
+        return out
+    }
+
+    /** 二值墨场重跑一次 Marching Squares（0/1 场，交点固定 0.5，避开浮点异常） */
+    private fun marchingBinary(img: Img): List<List<GlyphPoint>> {
+        val w = img.w
+        val h = img.h
+        if (w <= 0 || h <= 0) return emptyList()
+        val pw = w + 2
+        val ph = h + 2
+        val pf = FloatArray(pw * ph)
+        for (y in 0 until h) for (x in 0 until w) {
+            if (img.ink[y * w + x]) pf[(y + 1) * pw + (x + 1)] = 1f
+        }
+        fun v(x: Int, y: Int): Float =
+            if (x >= 0 && y >= 0 && x < pw && y < ph) pf[y * pw + x] else 0f
+        val next = HashMap<Long, Long>()
+        val edges = ArrayList<Long>()
+        fun eid(x: Int, y: Int, hz: Boolean): Long =
+            (y.toLong() shl 22) or (x.toLong() shl 1) or if (hz) 0L else 1L
+        for (y in 0 until ph - 1) for (x in 0 until pw - 1) {
+            val c = (if (v(x, y) >= 0.5f) 8 else 0) or (if (v(x + 1, y) >= 0.5f) 4 else 0) or
+                (if (v(x + 1, y + 1) >= 0.5f) 2 else 0) or (if (v(x, y + 1) >= 0.5f) 1 else 0)
+            if (c == 0 || c == 15) continue
+            val T = eid(x, y, true); val R = eid(x + 1, y, false)
+            val B = eid(x, y + 1, true); val L = eid(x, y, false)
+            fun add(a: Long, b: Long) { edges.add(a); next[a] = b }
+            when (c) {
+                1 -> add(L, B); 2 -> add(B, R); 3 -> add(L, R); 4 -> add(R, T)
+                5 -> { add(T, L); add(B, R) }
+                6 -> add(B, T); 7 -> add(L, T); 8 -> add(T, L); 9 -> add(T, B)
+                10 -> { add(L, B); add(R, T) }
+                11 -> add(T, R); 12 -> add(R, L); 13 -> add(R, B); 14 -> add(B, L)
+            }
+        }
+        if (edges.isEmpty()) return emptyList()
+        fun pt(id: Long): Pt {
+            val hz = (id and 1L) == 0L
+            val x = ((id shr 1) and 0x1FFFFFL).toInt()
+            val y = (id shr 22).toInt()
+            return if (hz) Pt(x + 0.5f - 1f, y - 1f) else Pt(x - 1f, y + 0.5f - 1f)
+        }
+        val visited = HashSet<Long>()
+        val loops = ArrayList<List<Pt>>()
+        for (start in edges) {
+            if (start in visited) continue
+            var cur = start
+            val lp = ArrayList<Pt>()
+            var guard = 0
+            while (cur !in visited && guard < 500000) {
+                visited.add(cur); lp.add(pt(cur)); cur = next[cur] ?: break; guard++
+            }
+            if (lp.size >= 3) loops.add(lp)
+        }
+        if (loops.isEmpty()) return emptyList()
+        var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
+        var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+        for (l in loops) for (p in l) {
+            if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x
+            if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y
+        }
+        val cell = min(920f / (maxX - minX).coerceAtLeast(1f), 720f / (maxY - minY).coerceAtLeast(1f))
+        val ox = (1000f - (maxX - minX) * cell) / 2f
+        val oy = (800f - (maxY - minY) * cell) / 2f
+        val out = ArrayList<List<GlyphPoint>>()
+        for (l in loops) {
+            val mapped = l.map { Pt(ox + (it.x - minX) * cell, oy + (maxY - it.y) * cell) }
+            var pts = chaikin(mapped, 2)
+            pts = simplifyClosed(pts, 0.8f)
+            if (pts.size >= 3) out.add(pts.map { GlyphPoint(it.x.toInt(), it.y.toInt()) })
+        }
+        return out
+    }
+
+    /** 保底：黑白像素逐行连续黑段矩形轮廓（简单但绝不会 0 条） */
+    private fun toRunContours(img: Img): List<List<GlyphPoint>> {
+        val w = img.w
+        val h = img.h
+        if (w <= 0 || h <= 0) return emptyList()
+        val ink = img.ink
+        val cell = min(920f / w, 720f / h)
+        val ox = (1000f - w * cell) / 2f
+        val oy = (800f - h * cell) / 2f
+        val out = ArrayList<List<GlyphPoint>>()
+        for (y in 0 until h) {
+            var x = 0
+            while (x < w) {
+                if (ink[y * w + x]) {
+                    var xe = x
+                    while (xe + 1 < w && ink[y * w + xe + 1]) xe++
+                    val x0 = (ox + x * cell).toInt()
+                    val x1 = (ox + (xe + 1) * cell).toInt()
+                    val yb = (oy + (h - 1 - y) * cell).toInt()
+                    val yt = (oy + (h - y) * cell).toInt()
+                    out.add(listOf(GlyphPoint(x0, yb), GlyphPoint(x1, yb), GlyphPoint(x1, yt), GlyphPoint(x0, yt)))
+                    x = xe + 1
+                } else x++
+            }
         }
         return out
     }

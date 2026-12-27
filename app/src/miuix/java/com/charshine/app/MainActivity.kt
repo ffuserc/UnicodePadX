@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -104,6 +105,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -126,8 +129,6 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.SwitchDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Clear
@@ -136,6 +137,8 @@ import top.yukonga.miuix.kmp.icon.extended.File
 import top.yukonga.miuix.kmp.icon.extended.Filter
 import top.yukonga.miuix.kmp.icon.extended.FileDownloads
 import top.yukonga.miuix.kmp.icon.extended.Recent
+import top.yukonga.miuix.kmp.icon.extended.Info
+import top.yukonga.miuix.kmp.icon.extended.Help
 import top.yukonga.miuix.kmp.icon.extended.Image
 import top.yukonga.miuix.kmp.icon.extended.Theme
 import top.yukonga.miuix.kmp.icon.extended.Tune
@@ -169,6 +172,9 @@ private fun CharShineMiuix() {
     var seedArgb by remember { mutableStateOf(prefs.getInt("seed", 0xFF1A73E8.toInt())) }
     var page by remember { mutableStateOf(0) }
     var cmapFont by remember { mutableStateOf<FontStore.FontEntry?>(null) }
+    var welcomeShown by remember { mutableStateOf(prefs.getBoolean("welcome_shown", false)) }
+    var disclaimerOpen by remember { mutableStateOf(false) }
+    val appFont = remember { FontFamily(Font(com.charshine.app.R.font.acn, FontWeight.Normal, FontStyle.Normal)) }
     var pendingImageImport by remember { mutableStateOf(false) }
     val customFontFile = remember { File(ctx.filesDir, "glyphs/custom.ttf") }
     var customCps by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -308,7 +314,47 @@ private fun CharShineMiuix() {
     }
 
     CompositionLocalProvider(LocalSquircleEnabled provides false) {
-        MiuixTheme(colors = colors) {
+        val baseTs = MiuixTheme.textStyles
+        val fontTs = top.yukonga.miuix.kmp.theme.TextStyles(
+            main = baseTs.main.copy(fontFamily = appFont),
+            paragraph = baseTs.paragraph.copy(fontFamily = appFont),
+            body1 = baseTs.body1.copy(fontFamily = appFont),
+            body2 = baseTs.body2.copy(fontFamily = appFont),
+            button = baseTs.button.copy(fontFamily = appFont),
+            footnote1 = baseTs.footnote1.copy(fontFamily = appFont),
+            footnote2 = baseTs.footnote2.copy(fontFamily = appFont),
+            headline1 = baseTs.headline1.copy(fontFamily = appFont),
+            headline2 = baseTs.headline2.copy(fontFamily = appFont),
+            subtitle = baseTs.subtitle.copy(fontFamily = appFont),
+            title1 = baseTs.title1.copy(fontFamily = appFont),
+            title2 = baseTs.title2.copy(fontFamily = appFont),
+            title3 = baseTs.title3.copy(fontFamily = appFont),
+            title4 = baseTs.title4.copy(fontFamily = appFont),
+        )
+        val m3Colors = remember(seedArgb, dark) { TonalTheme.material(seedArgb, dark) }
+        val m3Base = androidx.compose.material3.Typography()
+        val m3Font = FontFamily(Font(com.charshine.app.R.font.acn, FontWeight.Normal, FontStyle.Normal))
+        androidx.compose.material3.MaterialTheme(
+            colorScheme = m3Colors,
+            typography = androidx.compose.material3.Typography(
+                displayLarge = m3Base.displayLarge.copy(fontFamily = m3Font),
+                displayMedium = m3Base.displayMedium.copy(fontFamily = m3Font),
+                displaySmall = m3Base.displaySmall.copy(fontFamily = m3Font),
+                headlineLarge = m3Base.headlineLarge.copy(fontFamily = m3Font),
+                headlineMedium = m3Base.headlineMedium.copy(fontFamily = m3Font),
+                headlineSmall = m3Base.headlineSmall.copy(fontFamily = m3Font),
+                titleLarge = m3Base.titleLarge.copy(fontFamily = m3Font),
+                titleMedium = m3Base.titleMedium.copy(fontFamily = m3Font),
+                titleSmall = m3Base.titleSmall.copy(fontFamily = m3Font),
+                bodyLarge = m3Base.bodyLarge.copy(fontFamily = m3Font),
+                bodyMedium = m3Base.bodyMedium.copy(fontFamily = m3Font),
+                bodySmall = m3Base.bodySmall.copy(fontFamily = m3Font),
+                labelLarge = m3Base.labelLarge.copy(fontFamily = m3Font),
+                labelMedium = m3Base.labelMedium.copy(fontFamily = m3Font),
+                labelSmall = m3Base.labelSmall.copy(fontFamily = m3Font),
+            ),
+        ) {
+        MiuixTheme(colors = colors, textStyles = fontTs) {
             Scaffold(
                 containerColor = MiuixTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -380,6 +426,8 @@ private fun CharShineMiuix() {
                                     pendingImageImport = true
                                     page = 4
                                 },
+                                onOpenDisclaimer = { disclaimerOpen = true },
+                                onReopenWelcome = { welcomeShown = false },
                             )
                         }
                     }
@@ -410,9 +458,20 @@ private fun CharShineMiuix() {
                             },
                         )
                     }
+                    if (disclaimerOpen) DisclaimerPage(onBack = { disclaimerOpen = false })
+                    if (!welcomeShown) WelcomePage(
+                        onFinish = { ok ->
+                            if (ok) {
+                                welcomeShown = true
+                                prefs.edit().putBoolean("welcome_shown", true).apply()
+                            }
+                        },
+                        onOpenDisclaimer = { disclaimerOpen = true },
+                    )
                     if (loading) MiuixLoadingOverlay(loadingText)
                 }
             }
+        }
         }
     }
 }
@@ -654,8 +713,8 @@ private fun MiuixSingleResult(
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { onCopy(cp) }) { Text("复制字符") }
-                TextButton(text = "复制码位", onClick = { onCopyCode(cp) })
+                androidx.compose.material3.FilledTonalButton(onClick = { onCopy(cp) }, shape = RoundedCornerShape(22.dp), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) { Text("复制字符") }
+                androidx.compose.material3.TextButton(onClick = { onCopyCode(cp) }) { Text("复制码位") }
             }
         }
     }
@@ -718,7 +777,7 @@ private fun MiuixSmallResult(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            TextButton(text = "复制", onClick = { onCopy(cp) })
+            androidx.compose.material3.TextButton(onClick = { onCopy(cp) }) { Text("复制") }
         }
     }
 }
@@ -835,7 +894,7 @@ private fun MiuixFontCard(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Button(onClick = onPickFont) { Text("导入字体文件") }
+            androidx.compose.material3.FilledTonalButton(onClick = onPickFont, shape = RoundedCornerShape(22.dp), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) { Text("导入字体文件") }
         }
     }
 }
@@ -939,6 +998,8 @@ private fun MiuixSettingsPage(
     versionName: String,
     onCheckUpdate: () -> Unit,
     onOpenImageImport: () -> Unit,
+    onOpenDisclaimer: () -> Unit,
+    onReopenWelcome: () -> Unit,
 ) {
     val c = MiuixTheme.colorScheme
     val ctx = LocalContext.current
@@ -970,17 +1031,7 @@ private fun MiuixSettingsPage(
                     Text("深色模式", fontSize = 16.sp, color = c.onSurface)
                     Text("使用 TonalSpot 深色配色", fontSize = 12.sp, color = c.onBackgroundVariant)
                 }
-                Switch(
-                    checked = dark,
-                    modifier = Modifier.size(52.dp, 32.dp),
-                    onCheckedChange = { onDark(it) },
-                    colors = SwitchDefaults.switchColors(
-                        checkedThumbColor = Color.White,
-                        uncheckedThumbColor = Color.White,
-                        checkedTrackColor = c.primary,
-                        uncheckedTrackColor = c.outline,
-                    ),
-                )
+                ExpressSwitch(checked = dark, onCheckedChange = onDark)
             }
         }
 
@@ -1014,6 +1065,47 @@ private fun MiuixSettingsPage(
                             .clickable { onSeed(color.toArgb()) },
                     )
                 }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SmallTitle("其他", insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp))
+        Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onOpenDisclaimer() },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = MiuixIcons.Info,
+                        contentDescription = "免责声明",
+                        tint = c.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("免责声明", fontSize = 15.sp, color = c.onSurface)
+                        Text("使用条款与免责说明", fontSize = 11.sp, color = c.onBackgroundVariant)
+                    }
+                    Text("›", fontSize = 20.sp, color = c.onBackgroundVariant)
+                }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onReopenWelcome() },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = MiuixIcons.Help,
+                        contentDescription = "欢迎导览",
+                        tint = c.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("欢迎导览", fontSize = 15.sp, color = c.onSurface)
+                        Text("重新查看导览与权限说明", fontSize = 11.sp, color = c.onBackgroundVariant)
+                    }
+                    Text("›", fontSize = 20.sp, color = c.onBackgroundVariant)
                 }
             }
         }
@@ -1319,7 +1411,7 @@ private fun MiuixFontsPage(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                             ) { androidx.compose.material3.Text("字符表") }
                             Spacer(Modifier.width(6.dp))
-                            TextButton(text = "删除", onClick = { onDeleteFont(f) })
+                            androidx.compose.material3.TextButton(onClick = { onDeleteFont(f) }) { Text("删除") }
                         }
                     }
                 }
@@ -1511,7 +1603,7 @@ private fun MiuixCharMapPage(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(text = "← 返回", onClick = onBack)
+                androidx.compose.material3.TextButton(onClick = onBack) { Text("← 返回") }
                 Column(Modifier.weight(1f)) {
                     Text("字符表", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
                     Text(
@@ -1631,17 +1723,7 @@ private fun MiuixCharMapPage(
                         Text("只显示已有区域", fontSize = 15.sp, color = c.onSurface)
                         Text("关闭时列出全部 ${UnicodeBlocks.blocks.size} 个 Unicode 分区", fontSize = 11.sp, color = c.onBackgroundVariant)
                     }
-                    Switch(
-                        checked = onlyExisting,
-                        modifier = Modifier.size(52.dp, 32.dp),
-                        onCheckedChange = { onlyExisting = it },
-                        colors = SwitchDefaults.switchColors(
-                            checkedThumbColor = c.onPrimary,
-                            uncheckedThumbColor = Color.White,
-                            checkedTrackColor = c.primary,
-                            uncheckedTrackColor = c.outline,
-                        ),
-                    )
+                    ExpressSwitch(checked = onlyExisting, onCheckedChange = { onlyExisting = it })
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -1650,13 +1732,13 @@ private fun MiuixCharMapPage(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(onClick = { showCreate = true }, modifier = Modifier.weight(1f)) {
+                androidx.compose.material3.FilledTonalButton(onClick = { showCreate = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(22.dp)) {
                     Text("手绘", fontSize = 12.sp)
                 }
-                Button(onClick = { showCombine = true }, modifier = Modifier.weight(1f)) {
+                androidx.compose.material3.FilledTonalButton(onClick = { showCombine = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(22.dp)) {
                     Text("部件拼字", fontSize = 12.sp)
                 }
-                Button(onClick = { showImage = true }, modifier = Modifier.weight(1f)) {
+                androidx.compose.material3.FilledTonalButton(onClick = { showImage = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(22.dp)) {
                     Text("图片导入", fontSize = 12.sp)
                 }
             }
@@ -1943,11 +2025,11 @@ private fun DrawCharDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        TextButton(text = "清空", onClick = { strokes.clear() })
+                        androidx.compose.material3.TextButton(onClick = { strokes.clear() }) { Text("清空") }
                         Spacer(Modifier.width(4.dp))
-                        TextButton(text = "取消", onClick = onDismiss)
+                        androidx.compose.material3.TextButton(onClick = onDismiss) { Text("取消") }
                         Spacer(Modifier.width(8.dp))
-                        Button(onClick = {
+                        androidx.compose.material3.FilledTonalButton(onClick = {
                             val cp = UnicodeInfo.parseCodes(cpText)?.firstOrNull()
                             if (cp == null) {
                                 Toast.makeText(ctx, "码位无效，填 U+E500 这样的形式", Toast.LENGTH_SHORT).show()
@@ -2130,14 +2212,12 @@ private fun CombineCharDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        TextButton(text = "取消", onClick = onDismiss)
-                        TextButton(
-                            text = if (fetching) "获取中…" else "联网 zi.tools 拼",
-                            onClick = { fetchOnline() },
-                            enabled = !fetching,
-                        )
+                        androidx.compose.material3.TextButton(onClick = onDismiss) { Text("取消") }
+                        androidx.compose.material3.TextButton(onClick = { fetchOnline() }, enabled = !fetching) {
+                            Text(if (fetching) "获取中…" else "联网 zi.tools 拼")
+                        }
                         Spacer(Modifier.width(4.dp))
-                        Button(onClick = {
+                        androidx.compose.material3.FilledTonalButton(onClick = {
                             val cp = UnicodeInfo.parseCodes(cpText)?.firstOrNull()
                             if (cp == null) {
                                 Toast.makeText(ctx, "码位无效，填 U+E501 这样的形式", Toast.LENGTH_SHORT).show()
@@ -2157,6 +2237,89 @@ private fun CombineCharDialog(
 }
 
 @Composable
+private fun DisclaimerPage(onBack: () -> Unit) {
+    val c = MiuixTheme.colorScheme
+    val paragraphs = listOf(
+        "本软件仅供学习交流使用。",
+        "本软件按「现状」提供，不保证准确性、完整性和可用性，也不保证适用于任何特定用途。",
+        "使用本软件所产生的任何风险与后果由用户自行承担。",
+        "软件中涉及的第三方链接、字体、服务或数据归原方所有，本软件不对第三方内容负责。",
+        "不得将本软件用于任何违法违规用途，用户应自行遵守所在地区的法律法规。",
+        "如发现内容侵权，请联系作者删除。",
+    )
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.TextButton(onClick = onBack) { Text("← 返回") }
+            Text("免责声明", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
+        }
+        Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                paragraphs.forEach {
+                    Text(it, fontSize = 14.sp, color = c.onSurface, lineHeight = 22.sp)
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(110.dp))
+    }
+}
+
+@Composable
+private fun WelcomePage(
+    onFinish: (Boolean) -> Unit,
+    onOpenDisclaimer: () -> Unit,
+) {
+    val c = MiuixTheme.colorScheme
+    var agreed by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(48.dp))
+        Box(
+            Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)).background(c.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("U+", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = c.onPrimaryContainer)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("欢迎使用 UnicodePadX", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
+        Text("码位 ⇄ 字符 · 导入字体 · 自己造字", fontSize = 13.sp, color = c.onBackgroundVariant)
+        Spacer(Modifier.height(20.dp))
+        Card(Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text("必要权限", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
+                Spacer(Modifier.height(6.dp))
+                Text("· 网络访问：用于检查 GitHub 更新与 zi.tools 组字", fontSize = 13.sp, color = c.onSurface, lineHeight = 20.sp)
+                Text("· 文件读取：导入字体与图片（通过系统选择器授权）", fontSize = 13.sp, color = c.onSurface, lineHeight = 20.sp)
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.TextButton(onClick = onOpenDisclaimer) { Text("查看免责声明") }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Card(Modifier.fillMaxWidth(), cornerRadius = 16.dp) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("我已阅读并同意免责声明", fontSize = 15.sp, color = c.onSurface)
+                    Text("仅供学习交流，使用风险自负", fontSize = 11.sp, color = c.onBackgroundVariant)
+                }
+                ExpressSwitch(checked = agreed, onCheckedChange = { agreed = it })
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        androidx.compose.material3.FilledTonalButton(
+            onClick = { if (agreed) onFinish(true) },
+            enabled = agreed,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = RoundedCornerShape(24.dp),
+        ) { Text("开始使用") }
+    }
+}
+
+@Composable
 private fun UpdateDialog(
     info: UpdateChecker.Info,
     currentVersion: String,
@@ -2166,7 +2329,28 @@ private fun UpdateDialog(
     onDownload: () -> Unit,
 ) {
     val scheme = remember(seedArgb, dark) { TonalTheme.material(seedArgb, dark) }
-    androidx.compose.material3.MaterialTheme(colorScheme = scheme) {
+    val appFont = FontFamily(Font(com.charshine.app.R.font.acn, FontWeight.Normal, FontStyle.Normal))
+    val baseT = androidx.compose.material3.Typography()
+    androidx.compose.material3.MaterialTheme(
+        colorScheme = scheme,
+        typography = androidx.compose.material3.Typography(
+            displayLarge = baseT.displayLarge.copy(fontFamily = appFont),
+            displayMedium = baseT.displayMedium.copy(fontFamily = appFont),
+            displaySmall = baseT.displaySmall.copy(fontFamily = appFont),
+            headlineLarge = baseT.headlineLarge.copy(fontFamily = appFont),
+            headlineMedium = baseT.headlineMedium.copy(fontFamily = appFont),
+            headlineSmall = baseT.headlineSmall.copy(fontFamily = appFont),
+            titleLarge = baseT.titleLarge.copy(fontFamily = appFont),
+            titleMedium = baseT.titleMedium.copy(fontFamily = appFont),
+            titleSmall = baseT.titleSmall.copy(fontFamily = appFont),
+            bodyLarge = baseT.bodyLarge.copy(fontFamily = appFont),
+            bodyMedium = baseT.bodyMedium.copy(fontFamily = appFont),
+            bodySmall = baseT.bodySmall.copy(fontFamily = appFont),
+            labelLarge = baseT.labelLarge.copy(fontFamily = appFont),
+            labelMedium = baseT.labelMedium.copy(fontFamily = appFont),
+            labelSmall = baseT.labelSmall.copy(fontFamily = appFont),
+        ),
+    ) {
         val cs = androidx.compose.material3.MaterialTheme.colorScheme
         val typo = androidx.compose.material3.MaterialTheme.typography
         androidx.compose.material3.AlertDialog(
@@ -2352,17 +2536,14 @@ private fun ImageCharDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Button(onClick = { picker.launch(arrayOf("image/*")) }) { Text("选择图片") }
-                        TextButton(
-                            text = if (inverted) "反色：开" else "反色：关",
-                            onClick = {
+                        androidx.compose.material3.FilledTonalButton(onClick = { picker.launch(arrayOf("image/*")) }, shape = RoundedCornerShape(22.dp), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) { Text("选择图片") }
+                        androidx.compose.material3.TextButton(onClick = {
                                 val b = srcBmp
                                 if (b != null) {
                                     inverted = !inverted
                                     applyBinarize(b, inverted)
                                 }
-                            },
-                        )
+                            }) { Text(if (inverted) "反色：开" else "反色：关") }
                     }
                     Spacer(Modifier.height(6.dp))
                     TextField(
@@ -2379,9 +2560,9 @@ private fun ImageCharDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        TextButton(text = "取消", onClick = onDismiss)
+                        androidx.compose.material3.TextButton(onClick = onDismiss) { Text("取消") }
                         Spacer(Modifier.width(8.dp))
-                        Button(
+                        androidx.compose.material3.FilledTonalButton(
                             onClick = {
                                 val cp = UnicodeInfo.parseCodes(cpText)?.firstOrNull()
                                 if (cp == null) {
@@ -2404,6 +2585,40 @@ private fun ImageCharDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ExpressSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    val track by animateColorAsState(
+        if (checked) cs.primary else Color(0xFFBFC3CC),
+        animationSpec = tween(180),
+        label = "track",
+    )
+    val thumbSize by animateDpAsState(
+        if (checked) 24.dp else 16.dp,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
+        label = "thumb",
+    )
+    val offsetX by animateDpAsState(
+        if (checked) 24.dp else 8.dp,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 480f),
+        label = "offset",
+    )
+    Box(
+        modifier
+            .size(52.dp, 32.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(track)
+            .clickable { onCheckedChange(!checked) },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(Modifier.offset(x = offsetX).size(thumbSize).clip(CircleShape).background(Color.White))
     }
 }
 

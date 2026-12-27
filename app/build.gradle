@@ -12,8 +12,8 @@ android {
         applicationId = "com.charshine.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 39
-        versionName = "1.75"
+        versionCode = 40
+        versionName = "1.76"
     }
 
     flavorDimensions "ui"

@@ -545,13 +545,14 @@ private fun MiuixMainPage(
                     fontIndex = fontIndex,
                     fontStore = fontStore,
                     customFont = if (codes[0] in myCustomCps) customEntry else null,
+                    customGlyphs = customGlyphs,
                     onCopy = { cp -> copyText(UnicodeInfo.textOf(cp), cp) },
                     onCopyCode = { cp -> copyText(UnicodeInfo.formatCp(cp), cp) },
                 )
                 codes.size > 1 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     codes.forEach { cp ->
                         val f = if (cp in myCustomCps) customEntry else singleFont
-                        MiuixSmallResult(cp, fontStore, f) { x -> copyText(UnicodeInfo.textOf(x), x) }
+                        MiuixSmallResult(cp, fontStore, f, customGlyphs) { x -> copyText(UnicodeInfo.textOf(x), x) }
                     }
                 }
             }
@@ -563,7 +564,7 @@ private fun MiuixMainPage(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     cps.forEach { cp ->
                         val f = if (cp in myCustomCps) customEntry else singleFont
-                        MiuixSmallResult(cp, fontStore, f) { x -> copyText(UnicodeInfo.formatCp(x), x) }
+                        MiuixSmallResult(cp, fontStore, f, customGlyphs) { x -> copyText(UnicodeInfo.formatCp(x), x) }
                     }
                 }
             }
@@ -610,6 +611,7 @@ private fun MiuixSingleResult(
     fontIndex: Int,
     fontStore: FontStore,
     customFont: FontStore.FontEntry? = null,
+    customGlyphs: Map<Int, List<List<GlyphPoint>>> = emptyMap(),
     customText: String? = null,
     onCopy: (Int) -> Unit,
     onCopyCode: (Int) -> Unit,
@@ -630,8 +632,24 @@ private fun MiuixSingleResult(
                     .background(Color.White),
                 contentAlignment = Alignment.Center,
             ) {
+                val own = customGlyphs[cp]
                 if (customText != null) {
                     Text(customText, fontSize = 56.sp, color = Color.Black)
+                } else if (own != null && own.isNotEmpty()) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val k = minOf(size.width / 1000f, size.height / 800f)
+                        val ox = (size.width - 1000f * k) / 2f
+                        val oy = (size.height - 800f * k) / 2f
+                        val path = Path()
+                        own.forEach { ct ->
+                            if (ct.isNotEmpty()) {
+                                path.moveTo(ox + ct[0].x * k, oy + (800 - ct[0].y) * k)
+                                for (i in 1 until ct.size) path.lineTo(ox + ct[i].x * k, oy + (800 - ct[i].y) * k)
+                                path.close()
+                            }
+                        }
+                        drawPath(path, Color.Black)
+                    }
                 } else if (glyphOk) {
                     CharGlyphView(info.text, font, fontStore, Modifier.fillMaxSize(), Color.Black)
                 } else {
@@ -714,6 +732,7 @@ private fun MiuixSmallResult(
     cp: Int,
     fontStore: FontStore,
     font: FontStore.FontEntry?,
+    customGlyphs: Map<Int, List<List<GlyphPoint>>> = emptyMap(),
     onCopy: (Int) -> Unit,
 ) {
     val c = MiuixTheme.colorScheme

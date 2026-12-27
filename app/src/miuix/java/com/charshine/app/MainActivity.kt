@@ -76,6 +76,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -379,6 +380,7 @@ private fun CharShineMiuix() {
                             4 -> MiuixCharMapPage(
                                 font = cmapFont,
                                 fontStore = fontStore,
+                                prefs = prefs,
                                 customCps = customCps,
                                 customEntry = customEntry,
                                 customGlyphs = customGlyphs,
@@ -1415,9 +1417,10 @@ private fun groupByBlocks(cps: List<Int>): List<BlockChars> {
 private fun MiuixCharMapPage(
     font: FontStore.FontEntry?,
     fontStore: FontStore,
+    prefs: android.content.SharedPreferences,
     customCps: Set<Int>,
     customEntry: FontStore.FontEntry?,
-    customGlyphs: Map<Int, List<List<GlyphPoint>>>,
+    customGlyphs: androidx.compose.runtime.snapshots.SnapshotStateMap<Int, List<List<GlyphPoint>>>,
     customOwners: Map<Int, String>,
     onGlyphOwner: (Int) -> Unit,
     onGlyphsChanged: () -> Unit,

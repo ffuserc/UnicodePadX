@@ -7,18 +7,23 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 图片导入造字：图片 → 高清二值化（黑白两色）→ Marching Squares 矢量轮廓 → 平滑简化 → TTF 字形。
- * 不再用「每行黑段矩形」（像素块阶梯），而是提取连续矢量轮廓，放大后平滑清晰。
+ * 图片导入造字：高清灰度等值线（亚像素 Marching Squares）→ 平滑矢量轮廓 → TTF 字形。
+ * 不做硬二值化后再描边：直接用灰度场的阈值等值线插值，彻底消除像素台阶。
  */
 object ImageGlyph {
 
-    data class Img(val w: Int, val h: Int, val ink: BooleanArray)
+    data class Img(
+        val w: Int,
+        val h: Int,
+        val ink: BooleanArray,   // 黑白预览用
+        val field: FloatArray,   // 0..1 墨浓度（1 = 黑），用于亚像素等值线
+    )
 
-    /** 等比缩放到 maxSize 以内并二值化（黑 = 笔画）；透明底多数用 alpha，否则 Otsu + 少数类 */
-    fun binarize(src: Bitmap, maxSize: Int = 256, invert: Boolean = false): Img {
+    /** 等比缩放到 maxSize 以内，计算黑白预览与 0..1 墨浓度场；invert 手动反色 */
+    fun binarize(src: Bitmap, maxSize: Int = 512, invert: Boolean = false): Img {
         val sw = src.width
         val sh = src.height
-        if (sw <= 0 || sh <= 0) return Img(0, 0, BooleanArray(0))
+        if (sw <= 0 || sh <= 0) return Img(0, 0, BooleanArray(0), FloatArray(0))
         val scale = min(maxSize.toFloat() / sw, maxSize.toFloat() / sh).coerceAtMost(1f)
         val w = maxOf(1, (sw * scale).toInt())
         val h = maxOf(1, (sh * scale).toInt())
@@ -36,12 +41,11 @@ object ImageGlyph {
             opaque[i] = a >= 128
             if (opaque[i]) opaqueCount++
         }
+        if (opaqueCount == 0) return Img(w, h, BooleanArray(w * h), FloatArray(w * h))
 
-        val ink = BooleanArray(w * h)
-        if (opaqueCount == 0) return Img(w, h, ink)
-        if (opaqueCount * 2 < w * h) {
-            for (i in px.indices) ink[i] = opaque[i]
-        } else {
+        // 阈值（Otsu，仅统计不透明像素）
+        var threshold = 128
+        if (opaqueCount * 2 >= w * h) {
             val hist = IntArray(256)
             for (i in px.indices) if (opaque[i]) hist[gray[i]]++
             var sum = 0L
@@ -49,7 +53,6 @@ object ImageGlyph {
             var sumB = 0L
             var wB = 0
             var best = -1.0
-            var threshold = 128
             for (t in 0..255) {
                 wB += hist[t]
                 if (wB == 0) continue
@@ -59,23 +62,38 @@ object ImageGlyph {
                 val mB = sumB.toDouble() / wB
                 val mF = (sum - sumB).toDouble() / wF
                 val between = wB.toDouble() * wF * (mB - mF) * (mB - mF)
-                if (between > best) {
-                    best = between
-                    threshold = t
-                }
+                if (between > best) { best = between; threshold = t }
             }
+        }
+
+        // 判断亮的是不是笔画（少数类当笔画；透明底多数用 alpha）
+        val transparentMajority = opaqueCount * 2 < w * h
+        val brightIsInk = if (transparentMajority) false else {
             var dark = 0
             var bright = 0
             for (i in px.indices) if (opaque[i]) {
                 if (gray[i] < threshold) dark++ else bright++
             }
-            val brightIsInk = bright < dark
-            for (i in px.indices) if (opaque[i]) {
-                ink[i] = if (brightIsInk) gray[i] >= threshold else gray[i] < threshold
-            }
+            bright < dark
         }
-        if (invert) for (i in ink.indices) ink[i] = !ink[i]
-        return Img(w, h, ink)
+
+        // 墨浓度场：0 = 白/透明，1 = 黑；用阈值附近线性拉伸，保留抗锯齿灰度信息
+        val field = FloatArray(w * h)
+        val ink = BooleanArray(w * h)
+        val half = max(8, threshold / 3)
+        for (i in px.indices) {
+            var v: Float = when {
+                !opaque[i] -> 0f
+                transparentMajority -> 1f
+                brightIsInk -> ((gray[i] - (threshold - half)).toFloat() / (2f * half))
+                else -> (((threshold + half) - gray[i]).toFloat() / (2f * half))
+            }
+            v = v.coerceIn(0f, 1f)
+            if (invert) v = 1f - v
+            field[i] = v
+            ink[i] = v >= 0.5f
+        }
+        return Img(w, h, ink, field)
     }
 
     /** 黑白两色预览图 */
@@ -90,41 +108,37 @@ object ImageGlyph {
 
     private data class Pt(val x: Float, val y: Float)
 
-    /** Marching Squares 提取连续闭合轮廓 → 平滑 → 简化 → 字体单位 */
+    /** 亚像素 Marching Squares（灰度场阈值 0.5 插值）+ 平滑 + 简化 */
     fun toContours(img: Img): List<List<GlyphPoint>> {
         val w = img.w
         val h = img.h
         if (w <= 0 || h <= 0) return emptyList()
-        val ink = img.ink
+        val field = img.field
+        val level = 0.5f
 
-        fun at(x: Int, y: Int): Boolean =
-            x >= 0 && y >= 0 && x < w && y < h && ink[y * w + x]
+        fun v(x: Int, y: Int): Float =
+            if (x >= 0 && y >= 0 && x < w && y < h) field[y * w + x] else 0f
 
-        // 每条网格边一个编号：横边 hEdge(y,x)=(x,y)，纵边 vEdge(y,x)=(x,y)
-        val next = HashMap<Long, Long>() // 起点边 id -> 终点边 id
-        val edges = ArrayList<Pair<Long, Long>>()
-
+        val next = HashMap<Long, Long>()
+        val edges = ArrayList<Long>()
         fun edgeId(x: Int, y: Int, horiz: Boolean): Long =
             (y.toLong() shl 21) or (x.toLong() shl 1) or if (horiz) 0L else 1L
 
         for (y in -1..h) {
             for (x in -1..w) {
-                val tl = at(x, y)
-                val tr = at(x + 1, y)
-                val br = at(x + 1, y + 1)
-                val bl = at(x, y + 1)
-                val c = (if (tl) 8 else 0) or (if (tr) 4 else 0) or
-                    (if (br) 2 else 0) or (if (bl) 1 else 0)
+                val tl = v(x, y)
+                val tr = v(x + 1, y)
+                val br = v(x + 1, y + 1)
+                val bl = v(x, y + 1)
+                val c = (if (tl >= level) 8 else 0) or (if (tr >= level) 4 else 0) or
+                    (if (br >= level) 2 else 0) or (if (bl >= level) 1 else 0)
                 if (c == 0 || c == 15) continue
                 val top = edgeId(x, y, true)
                 val right = edgeId(x + 1, y, false)
                 val bottom = edgeId(x, y + 1, true)
                 val left = edgeId(x, y, false)
-                fun add(a: Long, b: Long) {
-                    edges.add(a to b)
-                    next[a] = b
-                }
-                // 统一方向：笔画内部始终在行进方向左侧（外轮廓逆时针、字腔顺时针）
+                fun add(a: Long, b: Long) { edges.add(a); next[a] = b }
+                // 统一方向：墨区在行进方向左侧
                 when (c) {
                     1 -> add(left, bottom)
                     2 -> add(bottom, right)
@@ -145,22 +159,32 @@ object ImageGlyph {
         }
         if (edges.isEmpty()) return emptyList()
 
+        // 亚像素插值：沿灰度场线性求等值点
         fun pointOf(id: Long): Pt {
             val horiz = (id and 1L) == 0L
             val x = ((id shr 1) and 0x3FFFFFL).toInt()
             val y = (id shr 21).toInt()
-            return if (horiz) Pt(x + 0.5f, y.toFloat()) else Pt(x.toFloat(), y + 0.5f)
+            return if (horiz) {
+                val a = v(x, y)
+                val b = v(x + 1, y)
+                val t = ((level - a) / (b - a)).coerceIn(0f, 1f)
+                Pt(x + t, y.toFloat())
+            } else {
+                val a = v(x, y)
+                val b = v(x, y + 1)
+                val t = ((level - a) / (b - a)).coerceIn(0f, 1f)
+                Pt(x.toFloat(), y + t)
+            }
         }
 
-        // 连接成闭合环
         val visited = HashSet<Long>()
         val loops = ArrayList<List<Pt>>()
-        for ((start, _) in edges) {
+        for (start in edges) {
             if (start in visited) continue
             var cur = start
             val loop = ArrayList<Pt>()
             var guard = 0
-            while (cur !in visited && guard < 200000) {
+            while (cur !in visited && guard < 500000) {
                 visited.add(cur)
                 loop.add(pointOf(cur))
                 cur = next[cur] ?: break
@@ -170,15 +194,14 @@ object ImageGlyph {
         }
         if (loops.isEmpty()) return emptyList()
 
-        // 保证外轮廓与孔方向相反（非零填充正确显示字腔）：按有符号面积绝对值排序，交替方向
-        val oriented = ArrayList<List<Pt>>()
-        val sorted = loops.map { l -> val a = signedArea(l); l to a }.sortedByDescending { abs(it.second) }
-        sorted.forEachIndexed { idx, (l, a) ->
-            val wantPositive = (idx % 2 == 0)
-            oriented.add(if ((a >= 0f) == wantPositive) l else l.reversed())
+        // 外轮廓与字腔方向交替（非零填充保留字腔）
+        val sorted = loops.map { l -> l to signedArea(l) }.sortedByDescending { abs(it.second) }
+        val oriented = sorted.mapIndexed { i, (l, a) ->
+            val wantPos = (i % 2 == 0)
+            if ((a >= 0f) == wantPos) l else l.reversed()
         }
 
-        // 坐标归一化到 1000 upm / 800 高，保持比例居中
+        // 归一化到 1000 upm / 800 高，保持比例居中
         var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
         var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
         for (l in oriented) for (p in l) {
@@ -194,11 +217,11 @@ object ImageGlyph {
             l.map { p -> Pt(ox + (p.x - minX) * cell, oy + (maxY - p.y) * cell) }
         }
 
-        // 平滑 + 简化（保留细节、去掉像素台阶）
+        // 2 轮 Chaikin 平滑 + 精细简化：曲线圆润、无像素台阶
         val out = ArrayList<List<GlyphPoint>>()
         for (l in scaled) {
-            var pts = chaikin(l, 1)
-            pts = simplifyClosed(pts, 1.2f)
+            var pts = chaikin(l, 2)
+            pts = simplifyClosed(pts, 0.8f)
             if (pts.size >= 3) out.add(pts.map { GlyphPoint(it.x.toInt(), it.y.toInt()) })
         }
         return out
@@ -214,7 +237,6 @@ object ImageGlyph {
         return a / 2f
     }
 
-    /** Chaikin 切角平滑（闭合） */
     private fun chaikin(c: List<Pt>, rounds: Int): List<Pt> {
         var cur = c
         repeat(rounds) {
@@ -231,7 +253,6 @@ object ImageGlyph {
         return cur
     }
 
-    /** 闭合环 Douglas-Peucker 简化 */
     private fun simplifyClosed(c: List<Pt>, eps: Float): List<Pt> {
         if (c.size <= 4) return c
         var far = 0

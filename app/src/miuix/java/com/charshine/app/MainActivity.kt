@@ -130,8 +130,16 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.SwitchDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Clear
+import top.yukonga.miuix.kmp.icon.extended.ListView
+import top.yukonga.miuix.kmp.icon.extended.File
+import top.yukonga.miuix.kmp.icon.extended.Filter
+import top.yukonga.miuix.kmp.icon.extended.FileDownloads
 import top.yukonga.miuix.kmp.icon.extended.Recent
 import top.yukonga.miuix.kmp.icon.extended.Image
+import top.yukonga.miuix.kmp.icon.extended.Theme
+import top.yukonga.miuix.kmp.icon.extended.Tune
+import top.yukonga.miuix.kmp.icon.extended.Update
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
@@ -951,15 +959,23 @@ private fun MiuixSettingsPage(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                androidx.compose.material3.Icon(
+                    imageVector = MiuixIcons.Theme,
+                    contentDescription = "深色模式",
+                    tint = c.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("深色模式", fontSize = 16.sp, color = c.onSurface)
                     Text("使用 TonalSpot 深色配色", fontSize = 12.sp, color = c.onBackgroundVariant)
                 }
                 Switch(
                     checked = dark,
+                    modifier = Modifier.size(52.dp, 32.dp),
                     onCheckedChange = { onDark(it) },
                     colors = SwitchDefaults.switchColors(
-                        checkedThumbColor = c.onPrimary,
+                        checkedThumbColor = Color.White,
                         uncheckedThumbColor = Color.White,
                         checkedTrackColor = c.primary,
                         uncheckedTrackColor = c.outline,
@@ -973,9 +989,20 @@ private fun MiuixSettingsPage(
         Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                androidx.compose.material3.Icon(
+                    imageVector = MiuixIcons.Theme,
+                    contentDescription = "种子色",
+                    tint = c.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("种子色", fontSize = 16.sp, color = c.onSurface)
+                    Text("TonalSpot 动态取色", fontSize = 11.sp, color = c.onBackgroundVariant)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 SeedColors.forEach { (_, color) ->
                     val selected = color.toArgb() == seedArgb
                     Box(
@@ -986,6 +1013,7 @@ private fun MiuixSettingsPage(
                             .border(if (selected) 3.dp else 0.dp, c.onSurface, CircleShape)
                             .clickable { onSeed(color.toArgb()) },
                     )
+                }
                 }
             }
         }
@@ -1017,6 +1045,7 @@ private fun MiuixSettingsPage(
                         Text("原作者", fontSize = 15.sp, color = c.onSurface)
                         Text("github.com/ffuserc", fontSize = 11.sp, color = c.onBackgroundVariant)
                     }
+                    Text("›", fontSize = 20.sp, color = c.onBackgroundVariant)
                 }
                 Row(
                     Modifier
@@ -1036,6 +1065,7 @@ private fun MiuixSettingsPage(
                         Text("GitHub 源代码", fontSize = 15.sp, color = c.onSurface)
                         Text("github.com/ffuserc/UnicodePadX", fontSize = 11.sp, color = c.onBackgroundVariant)
                     }
+                    Text("›", fontSize = 20.sp, color = c.onBackgroundVariant)
                 }
                 Row(
                     Modifier
@@ -1055,6 +1085,7 @@ private fun MiuixSettingsPage(
                         Text("B站", fontSize = 15.sp, color = c.onSurface)
                         Text("b23.tv/bCnyIel", fontSize = 11.sp, color = c.onBackgroundVariant)
                     }
+                    Text("›", fontSize = 20.sp, color = c.onBackgroundVariant)
                 }
                 Row(
                     Modifier
@@ -1074,6 +1105,7 @@ private fun MiuixSettingsPage(
                         Text("抖音", fontSize = 15.sp, color = c.onSurface)
                         Text("v.douyin.com/o76jULdEYKw/", fontSize = 11.sp, color = c.onBackgroundVariant)
                     }
+                    Text("›", fontSize = 20.sp, color = c.onBackgroundVariant)
                 }
             }
         }
@@ -1093,11 +1125,22 @@ private fun MiuixSettingsPage(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = MiuixIcons.Update,
+                        contentDescription = "检查更新",
+                        tint = c.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("检查更新", fontSize = 15.sp, color = c.onSurface)
                         Text("从 GitHub Releases 查最新版本", fontSize = 11.sp, color = c.onBackgroundVariant)
                     }
-                    TextButton(text = "检查", onClick = onCheckUpdate)
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = onCheckUpdate,
+                        shape = RoundedCornerShape(22.dp),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                    ) { androidx.compose.material3.Text("检查") }
                 }
             }
         }
@@ -1148,6 +1191,13 @@ private fun MiuixHistoryPage(
                                 .clickable { onPickHistory(h) },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            androidx.compose.material3.Icon(
+                                imageVector = MiuixIcons.Recent,
+                                contentDescription = "历史",
+                                tint = c.primary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
                             Text(
                                 h,
                                 fontSize = 15.sp,
@@ -1155,7 +1205,7 @@ private fun MiuixHistoryPage(
                                 color = c.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
-                            Text("查看", fontSize = 13.sp, color = c.primary)
+                            Text("›", fontSize = 20.sp, color = c.onBackgroundVariant)
                         }
                     }
                 }
@@ -1166,8 +1216,19 @@ private fun MiuixHistoryPage(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = MiuixIcons.Clear,
+                        contentDescription = "清除历史",
+                        tint = c.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Text("共 ${history.size} 条", fontSize = 14.sp, color = c.onSurface, modifier = Modifier.weight(1f))
-                    TextButton(text = "清除历史", onClick = onClearHistory)
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = onClearHistory,
+                        shape = RoundedCornerShape(22.dp),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                    ) { androidx.compose.material3.Text("清除历史") }
                 }
             }
         }
@@ -1206,11 +1267,26 @@ private fun MiuixFontsPage(
         Spacer(Modifier.height(10.dp))
         val cur = fonts.getOrNull(fontIndex)
         if (cur != null && !cur.isSystem) {
-            Button(
-                onClick = { onOpenCharMap(cur) },
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-            ) {
-                Text("查看「${cur.label}」的字符表（按分区）")
+            Card(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), cornerRadius = 16.dp) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .clickable { onOpenCharMap(cur) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = MiuixIcons.FileDownloads,
+                        contentDescription = "字符表",
+                        tint = c.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("查看「${cur.label}」的字符表", fontSize = 15.sp, color = c.onSurface)
+                        Text("按 Unicode 分区浏览全部字符", fontSize = 11.sp, color = c.onBackgroundVariant)
+                    }
+                    Text("›", fontSize = 20.sp, color = c.onBackgroundVariant)
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -1229,8 +1305,20 @@ private fun MiuixFontsPage(
                             Modifier.fillMaxWidth().heightIn(min = 56.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            androidx.compose.material3.Icon(
+                                imageVector = MiuixIcons.File,
+                                contentDescription = "字体",
+                                tint = c.primary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
                             Text(f.label, fontSize = 14.sp, color = c.onSurface, modifier = Modifier.weight(1f))
-                            TextButton(text = "字符表", onClick = { onOpenCharMap(f) })
+                            androidx.compose.material3.FilledTonalButton(
+                                onClick = { onOpenCharMap(f) },
+                                shape = RoundedCornerShape(22.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                            ) { androidx.compose.material3.Text("字符表") }
+                            Spacer(Modifier.width(6.dp))
                             TextButton(text = "删除", onClick = { onDeleteFont(f) })
                         }
                     }
@@ -1434,8 +1522,7 @@ private fun MiuixCharMapPage(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                TextButton(
-                    text = "下载字体",
+                androidx.compose.material3.FilledTonalButton(
                     onClick = {
                         if (!customFontFile.exists()) {
                             Toast.makeText(ctx, "还没有手绘/拼字，没有可下载的字体", Toast.LENGTH_SHORT).show()
@@ -1443,7 +1530,18 @@ private fun MiuixCharMapPage(
                             exportLauncher.launch("UnicodePadX-created.ttf")
                         }
                     },
+                    shape = RoundedCornerShape(22.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                ) { androidx.compose.material3.Text("下载字体") }
+                /*
+                    onClick = {
+                        if (!customFontFile.exists()) {
+                            Toast.makeText(ctx, "还没有手绘/拼字，没有可下载的字体", Toast.LENGTH_SHORT).show()
+                        } else {
+                        }
+                    },
                 )
+                */
             }
 
             TextField(
@@ -1470,6 +1568,13 @@ private fun MiuixCharMapPage(
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        androidx.compose.material3.Icon(
+                            imageVector = MiuixIcons.FileDownloads,
+                            contentDescription = "分区",
+                            tint = c.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Text("分区", fontSize = 12.sp, color = c.onBackgroundVariant)
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -1515,12 +1620,20 @@ private fun MiuixCharMapPage(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = MiuixIcons.Filter,
+                        contentDescription = "只显示已有区域",
+                        tint = c.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("只显示已有区域", fontSize = 15.sp, color = c.onSurface)
                         Text("关闭时列出全部 ${UnicodeBlocks.blocks.size} 个 Unicode 分区", fontSize = 11.sp, color = c.onBackgroundVariant)
                     }
                     Switch(
                         checked = onlyExisting,
+                        modifier = Modifier.size(52.dp, 32.dp),
                         onCheckedChange = { onlyExisting = it },
                         colors = SwitchDefaults.switchColors(
                             checkedThumbColor = c.onPrimary,
@@ -2277,8 +2390,10 @@ private fun ImageCharDialog(
                                     Toast.makeText(ctx, "只支持 U+0000–U+FFFFF 的码位", Toast.LENGTH_SHORT).show()
                                 } else if (processing) {
                                     Toast.makeText(ctx, "图片还在处理，请稍等一下", Toast.LENGTH_SHORT).show()
+                                } else if (srcBmp == null) {
+                                    Toast.makeText(ctx, "请先选择一张图片", Toast.LENGTH_SHORT).show()
                                 } else if (contours.isEmpty()) {
-                                    Toast.makeText(ctx, "请先选择一张图片（等预览出来后再保存）", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(ctx, "图片里没提取到轮廓，试试点「反色」或换一张图", Toast.LENGTH_SHORT).show()
                                 } else {
                                     onSave(cp, contours)
                                 }

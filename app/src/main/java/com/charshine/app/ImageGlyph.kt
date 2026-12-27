@@ -108,7 +108,7 @@ object ImageGlyph {
 
     private data class Pt(val x: Float, val y: Float)
 
-    /** 亚像素 Marching Squares（灰度场阈值 0.5 插值）+ 平滑 + 简化 */
+    /** 亚像素 Marching Squares（灰度场 0.5 等值线，padding 一圈 0 保证坐标全非负）+ 平滑 + 简化 */
     fun toContours(img: Img): List<List<GlyphPoint>> {
         val w = img.w
         val h = img.h
@@ -116,16 +116,25 @@ object ImageGlyph {
         val field = img.field
         val level = 0.5f
 
+        // 四周补一圈 0：避免负坐标/边界判断，所有网格坐标 >= 0
+        val pw = w + 2
+        val ph = h + 2
+        val pf = FloatArray(pw * ph)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                pf[(y + 1) * pw + (x + 1)] = field[y * w + x]
+            }
+        }
         fun v(x: Int, y: Int): Float =
-            if (x >= 0 && y >= 0 && x < w && y < h) field[y * w + x] else 0f
+            if (x >= 0 && y >= 0 && x < pw && y < ph) pf[y * pw + x] else 0f
 
         val next = HashMap<Long, Long>()
         val edges = ArrayList<Long>()
         fun edgeId(x: Int, y: Int, horiz: Boolean): Long =
             (y.toLong() shl 21) or (x.toLong() shl 1) or if (horiz) 0L else 1L
 
-        for (y in -1..h) {
-            for (x in -1..w) {
+        for (y in 0 until ph - 1) {
+            for (x in 0 until pw - 1) {
                 val tl = v(x, y)
                 val tr = v(x + 1, y)
                 val br = v(x + 1, y + 1)
@@ -138,7 +147,6 @@ object ImageGlyph {
                 val bottom = edgeId(x, y + 1, true)
                 val left = edgeId(x, y, false)
                 fun add(a: Long, b: Long) { edges.add(a); next[a] = b }
-                // 统一方向：墨区在行进方向左侧
                 when (c) {
                     1 -> add(left, bottom)
                     2 -> add(bottom, right)
@@ -159,7 +167,6 @@ object ImageGlyph {
         }
         if (edges.isEmpty()) return emptyList()
 
-        // 亚像素插值：沿灰度场线性求等值点
         fun pointOf(id: Long): Pt {
             val horiz = (id and 1L) == 0L
             val x = ((id shr 1) and 0x3FFFFFL).toInt()
@@ -167,13 +174,15 @@ object ImageGlyph {
             return if (horiz) {
                 val a = v(x, y)
                 val b = v(x + 1, y)
-                val t = ((level - a) / (b - a)).coerceIn(0f, 1f)
-                Pt(x + t, y.toFloat())
+                val d = b - a
+                val t = if (abs(d) < 1e-6f) 0.5f else ((level - a) / d).coerceIn(0f, 1f)
+                Pt(x + t - 1f, y.toFloat() - 1f)
             } else {
                 val a = v(x, y)
                 val b = v(x, y + 1)
-                val t = ((level - a) / (b - a)).coerceIn(0f, 1f)
-                Pt(x.toFloat(), y + t)
+                val d = b - a
+                val t = if (abs(d) < 1e-6f) 0.5f else ((level - a) / d).coerceIn(0f, 1f)
+                Pt(x.toFloat() - 1f, y + t - 1f)
             }
         }
 
@@ -194,14 +203,16 @@ object ImageGlyph {
         }
         if (loops.isEmpty()) return emptyList()
 
-        // 外轮廓与字腔方向交替（非零填充保留字腔）
         val sorted = loops.map { l -> l to signedArea(l) }.sortedByDescending { abs(it.second) }
-        val oriented = sorted.mapIndexed { i, (l, a) ->
-            val wantPos = (i % 2 == 0)
-            if ((a >= 0f) == wantPos) l else l.reversed()
+        val oriented = ArrayList<List<Pt>>()
+        for ((l, a) in sorted) {
+            val cx = l.sumOf { it.x.toDouble() } / l.size
+            val cy = l.sumOf { it.y.toDouble() } / l.size
+            val insideParent = oriented.any { parent -> pointInPoly(cx, cy, parent) }
+            val positive = !insideParent
+            oriented.add(if ((a >= 0f) == positive) l else l.reversed())
         }
 
-        // 归一化到 1000 upm / 800 高，保持比例居中
         var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
         var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
         for (l in oriented) for (p in l) {
@@ -217,7 +228,6 @@ object ImageGlyph {
             l.map { p -> Pt(ox + (p.x - minX) * cell, oy + (maxY - p.y) * cell) }
         }
 
-        // 2 轮 Chaikin 平滑 + 精细简化：曲线圆润、无像素台阶
         val out = ArrayList<List<GlyphPoint>>()
         for (l in scaled) {
             var pts = chaikin(l, 3)
@@ -225,6 +235,18 @@ object ImageGlyph {
             if (pts.size >= 3) out.add(pts.map { GlyphPoint(it.x.toInt(), it.y.toInt()) })
         }
         return out
+    }
+
+    private fun pointInPoly(x: Double, y: Double, c: List<Pt>): Boolean {
+        var inside = false
+        var j = c.size - 1
+        for (i in c.indices) {
+            val xi = c[i].x.toDouble(); val yi = c[i].y.toDouble()
+            val xj = c[j].x.toDouble(); val yj = c[j].y.toDouble()
+            if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+            j = i
+        }
+        return inside
     }
 
     private fun signedArea(c: List<Pt>): Float {

@@ -355,7 +355,7 @@ private fun CharShineMiuix() {
                                 fontStore = fontStore, onPickFont = { fontPicker.launch(arrayOf("*/*")) },
                                 customCps = customCps,
                                 customEntry = customEntry,
-                                customGlyphs = myCustomGlyphs,
+                                customGlyphs = customGlyphs,
                                 customOwners = customOwners,
                                 onUse = { cp -> useCode(cp) },
                             )
@@ -385,7 +385,7 @@ private fun CharShineMiuix() {
                                 prefs = prefs,
                                 customCps = customCps,
                                 customEntry = customEntry,
-                                customGlyphs = myCustomGlyphs,
+                                customGlyphs = customGlyphs,
                                 customOwners = customOwners,
                                 onGlyphOwner = { cp -> setGlyphOwner(cp, cmapFont?.id ?: "") },
                                 onGlyphsChanged = { glyphTick++ },
@@ -550,14 +550,14 @@ private fun MiuixMainPage(
                     fontIndex = fontIndex,
                     fontStore = fontStore,
                     customFont = if (codes[0] in myCustomCps) customEntry else null,
-                    customGlyphs = customGlyphs,
+                    customGlyphs = myCustomGlyphs,
                     onCopy = { cp -> copyText(UnicodeInfo.textOf(cp), cp) },
                     onCopyCode = { cp -> copyText(UnicodeInfo.formatCp(cp), cp) },
                 )
                 codes.size > 1 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     codes.forEach { cp ->
                         val f = if (cp in myCustomCps) customEntry else singleFont
-                        MiuixSmallResult(cp, fontStore, f, customGlyphs) { x -> copyText(UnicodeInfo.textOf(x), x) }
+                        MiuixSmallResult(cp, fontStore, f, myCustomGlyphs) { x -> copyText(UnicodeInfo.textOf(x), x) }
                     }
                 }
             }
@@ -569,7 +569,7 @@ private fun MiuixMainPage(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     cps.forEach { cp ->
                         val f = if (cp in myCustomCps) customEntry else singleFont
-                        MiuixSmallResult(cp, fontStore, f, customGlyphs) { x -> copyText(UnicodeInfo.formatCp(x), x) }
+                        MiuixSmallResult(cp, fontStore, f, myCustomGlyphs) { x -> copyText(UnicodeInfo.formatCp(x), x) }
                     }
                 }
             }

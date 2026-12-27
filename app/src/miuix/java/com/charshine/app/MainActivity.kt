@@ -325,7 +325,9 @@ private fun CharShineMiuix() {
                 emptySet()
             }
         }
-        if (keys.isEmpty()) keys = om.keys.toSet()
+        // 严格归属：只保留有 owner 记录的码位；无记录的旧字不显示在任何字体里
+        keys = keys.filter { om.containsKey(it) }.toSet()
+        customGlyphs.keys.removeAll { it !in keys }
         customCps = keys
         customEntry = if (keys.isEmpty()) null
         else FontStore.FontEntry("file:${customFontFile.absolutePath}", "手绘", file = customFontFile)
@@ -353,7 +355,7 @@ private fun CharShineMiuix() {
                                 fontStore = fontStore, onPickFont = { fontPicker.launch(arrayOf("*/*")) },
                                 customCps = customCps,
                                 customEntry = customEntry,
-                                customGlyphs = customGlyphs,
+                                customGlyphs = myCustomGlyphs,
                                 customOwners = customOwners,
                                 onUse = { cp -> useCode(cp) },
                             )
@@ -383,7 +385,7 @@ private fun CharShineMiuix() {
                                 prefs = prefs,
                                 customCps = customCps,
                                 customEntry = customEntry,
-                                customGlyphs = customGlyphs,
+                                customGlyphs = myCustomGlyphs,
                                 customOwners = customOwners,
                                 onGlyphOwner = { cp -> setGlyphOwner(cp, cmapFont?.id ?: "") },
                                 onGlyphsChanged = { glyphTick++ },
@@ -479,7 +481,10 @@ private fun MiuixMainPage(
     val previewFontId = fonts.getOrNull(fontIndex)?.id
     // 只显示属于当前预览字体的自绘/拼字（旧数据没有 owner 的当通配）
     val myCustomCps = remember(customCps, customOwners, previewFontId) {
-        customCps.filter { customOwners[it] == null || customOwners[it] == previewFontId }.toSet()
+        customCps.filter { customOwners[it] == previewFontId }.toSet()
+    }
+    val myCustomGlyphs = remember(customGlyphs, myCustomCps) {
+        myCustomCps.mapNotNull { cp -> customGlyphs[cp]?.let { cp to it } }.toMap()
     }
 
     fun copyText(s: String, cp: Int) {
@@ -1508,7 +1513,10 @@ private fun MiuixCharMapPage(
     val clipboard = LocalClipboardManager.current
     // 手绘/拼字字形库：不是“字体”，只是一个内部文件；只合并属于当前字体的那些字
     val myCustomCps = remember(customCps, customOwners, font?.id) {
-        customCps.filter { customOwners[it] == null || customOwners[it] == font?.id }.toSet()
+        customCps.filter { customOwners[it] == font?.id }.toSet()
+    }
+    val myCustomGlyphs = remember(customGlyphs, myCustomCps) {
+        myCustomCps.mapNotNull { cp -> customGlyphs[cp]?.let { cp to it } }.toMap()
     }
     val customFontFile = remember { File(ctx.filesDir, "glyphs/custom.ttf") }
     val tf = remember(font?.id) { fontStore.typeface(font) }
@@ -1794,7 +1802,7 @@ private fun MiuixCharMapPage(
                                 fontStore = fontStore,
                                 customCps = customCps,
                                 customFontFile = customFontFile,
-                                customGlyphs = customGlyphs,
+                                customGlyphs = myCustomGlyphs,
                                 onCopyChar = {
                                     clipboard.setText(AnnotatedString(UnicodeInfo.textOf(cp)))
                                     Toast.makeText(ctx, "已复制字符 ${UnicodeInfo.formatCp(cp)}", Toast.LENGTH_SHORT).show()

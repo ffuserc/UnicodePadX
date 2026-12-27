@@ -173,6 +173,7 @@ private fun CharShineMiuix() {
     var pendingImageImport by remember { mutableStateOf(false) }
     val customFontFile = remember { File(ctx.filesDir, "glyphs/custom.ttf") }
     var customCps by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    val customGlyphs = remember { mutableStateMapOf<Int, List<List<GlyphPoint>>>() }
     var customEntry by remember { mutableStateOf<FontStore.FontEntry?>(null) }
     var customOwners by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var glyphTick by remember { mutableStateOf(0) }
@@ -297,8 +298,28 @@ private fun CharShineMiuix() {
         customOwners = om
         var keys: Set<Int> = withContext(Dispatchers.IO) {
             try {
-                if (customFontFile.exists()) GlyphFont.readOwnFont(customFontFile.readBytes()).keys.toSet()
-                else emptySet()
+                if (customFontFile.exists()) {
+                    val bytes = customFontFile.readBytes()
+                    val byGid = GlyphFont.readGlyfByGid(bytes)
+                    val cpOrder = (prefs.getString("cg_order", "") ?: "").split(",")
+                        .mapNotNull { it.toIntOrNull() }
+                    if (byGid.isNotEmpty() && cpOrder.size >= byGid.size) {
+                        customGlyphs.clear()
+                        byGid.forEach { (gid, contour) ->
+                            if (gid - 1 < cpOrder.size) customGlyphs[cpOrder[gid - 1]] = contour
+                        }
+                        cpOrder.take(byGid.size).toSet()
+                    } else {
+                        val cps = GlyphFont.readOwnFont(bytes).keys.sorted()
+                        if (cps.isNotEmpty() && byGid.isNotEmpty()) {
+                            customGlyphs.clear()
+                            cps.forEachIndexed { i, cp ->
+                                byGid[i + 1]?.let { customGlyphs[cp] = it }
+                            }
+                            cps.toSet()
+                        } else emptySet()
+                    }
+                } else emptySet()
             } catch (t: Throwable) {
                 emptySet()
             }
@@ -331,6 +352,7 @@ private fun CharShineMiuix() {
                                 fontStore = fontStore, onPickFont = { fontPicker.launch(arrayOf("*/*")) },
                                 customCps = customCps,
                                 customEntry = customEntry,
+                                customGlyphs = customGlyphs,
                                 customOwners = customOwners,
                                 onUse = { cp -> useCode(cp) },
                             )
@@ -359,6 +381,7 @@ private fun CharShineMiuix() {
                                 fontStore = fontStore,
                                 customCps = customCps,
                                 customEntry = customEntry,
+                                customGlyphs = customGlyphs,
                                 customOwners = customOwners,
                                 onGlyphOwner = { cp -> setGlyphOwner(cp, cmapFont?.id ?: "") },
                                 onGlyphsChanged = { glyphTick++ },
@@ -444,6 +467,7 @@ private fun MiuixMainPage(
     onPickFont: () -> Unit,
     customCps: Set<Int>,
     customEntry: FontStore.FontEntry?,
+    customGlyphs: Map<Int, List<List<GlyphPoint>>>,
     customOwners: Map<Int, String>,
     onUse: (Int) -> Unit,
 ) {
@@ -1393,6 +1417,7 @@ private fun MiuixCharMapPage(
     fontStore: FontStore,
     customCps: Set<Int>,
     customEntry: FontStore.FontEntry?,
+    customGlyphs: Map<Int, List<List<GlyphPoint>>>,
     customOwners: Map<Int, String>,
     onGlyphOwner: (Int) -> Unit,
     onGlyphsChanged: () -> Unit,
@@ -1464,11 +1489,23 @@ private fun MiuixCharMapPage(
 
     fun saveGlyph(cp: Int, contours: List<List<GlyphPoint>>) {
         val merged = LinkedHashMap<Int, List<List<GlyphPoint>>>()
+        val oldOrder = (prefs.getString("cg_order", "") ?: "").split(",").mapNotNull { it.toIntOrNull() }
         try {
-            if (customFontFile.exists()) merged.putAll(GlyphFont.readOwnFont(customFontFile.readBytes()))
+            if (customFontFile.exists()) {
+                val byGid = GlyphFont.readGlyfByGid(customFontFile.readBytes())
+                val sortedKeys = merged.keys.sorted()
+                byGid.forEach { (gid, c) ->
+                    val k = if (gid - 1 < oldOrder.size) oldOrder[gid - 1] else sortedKeys.getOrNull(gid - 1)
+                    if (k != null) merged[k] = c
+                }
+                if (merged.isEmpty()) merged.putAll(GlyphFont.readOwnFont(customFontFile.readBytes()))
+            }
         } catch (t: Throwable) {
         }
         merged[cp] = contours
+        prefs.edit().putString("cg_order", merged.keys.joinToString(",")).apply()
+        customGlyphs.clear()
+        customGlyphs.putAll(merged)
         try {
             customFontFile.parentFile?.mkdirs()
             customFontFile.writeBytes(GlyphFont.buildFont(merged))
@@ -1719,6 +1756,7 @@ private fun MiuixCharMapPage(
                                 fontStore = fontStore,
                                 customCps = customCps,
                                 customFontFile = customFontFile,
+                                customGlyphs = customGlyphs,
                                 onCopyChar = {
                                     clipboard.setText(AnnotatedString(UnicodeInfo.textOf(cp)))
                                     Toast.makeText(ctx, "已复制字符 ${UnicodeInfo.formatCp(cp)}", Toast.LENGTH_SHORT).show()
@@ -1774,6 +1812,7 @@ private fun CharMapRow(
     fontStore: FontStore,
     customCps: Set<Int>,
     customFontFile: File,
+    customGlyphs: Map<Int, List<List<GlyphPoint>>>,
     onCopyChar: () -> Unit,
     onCopyCode: () -> Unit,
 ) {
@@ -1815,12 +1854,7 @@ private fun CharMapRow(
                 contentAlignment = Alignment.Center,
             ) {
                 if (isCustom) {
-                    val glyphs = remember(cp, customCps) {
-                        try {
-                            if (customFontFile.exists()) GlyphFont.readOwnFont(customFontFile.readBytes())[cp]
-                            else null
-                        } catch (t: Throwable) { null }
-                    }
+                    val glyphs = customGlyphs[cp]
                     if (glyphs != null && glyphs.isNotEmpty()) {
                         Canvas(Modifier.fillMaxSize()) {
                             val k = minOf(size.width / 1000f, size.height / 800f)

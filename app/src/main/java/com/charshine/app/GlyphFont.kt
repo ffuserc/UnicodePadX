@@ -528,10 +528,108 @@ object GlyphFont {
 
     // ---------------------------------------------------------------- 读回自己生成的字体
 
+    /** 按 gid 读取本程序自己生成的 custom.ttf 的所有字形（绕过 cmap，避免 cmap 解析问题） */
+    fun readGlyfByGid(data: ByteArray): Map<Int, List<List<GlyphPoint>>> {
+        val out = LinkedHashMap<Int, List<List<GlyphPoint>>>()
+        try {
+            val b = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN)
+            val numTables = b.getShort(4).toInt() and 0xFFFF
+            var locaOff = -1
+            var glyfOff = -1
+            var glyfLen = 0
+            var headOff = -1
+            var maxpOff = -1
+            for (i in 0 until numTables) {
+                val p = 12 + i * 16
+                val tag = String(data, p, 4, Charsets.US_ASCII)
+                val off = b.getInt(p + 8)
+                val len = b.getInt(p + 12)
+                when (tag) {
+                    "loca" -> locaOff = off
+                    "glyf" -> { glyfOff = off; glyfLen = len }
+                    "head" -> headOff = off
+                    "maxp" -> maxpOff = off
+                }
+            }
+            if (locaOff < 0 || glyfOff < 0 || glyfLen <= 0) return out
+            val numGlyphs = if (maxpOff >= 0) b.getShort(maxpOff + 4).toInt() and 0xFFFF else 0
+            if (numGlyphs <= 1) return out
+            val long = if (headOff >= 0) b.getShort(headOff + 50).toInt() == 1 else true
+            for (gid in 1 until numGlyphs) {
+                val o0: Int
+                val o1: Int
+                if (long) {
+                    o0 = b.getInt(locaOff + gid * 4)
+                    o1 = b.getInt(locaOff + (gid + 1) * 4)
+                } else {
+                    o0 = (b.getShort(locaOff + gid * 2).toInt() and 0xFFFF) * 2
+                    o1 = (b.getShort(locaOff + (gid + 1) * 2).toInt() and 0xFFFF) * 2
+                }
+                if (o0 < 0 || o1 <= o0 || o1 > glyfLen) continue
+                val g = glyfOff + o0
+                if (g + 10 > data.size) continue
+                val nContours = b.getShort(g).toInt()
+                if (nContours <= 0) continue
+                val endPts = IntArray(nContours)
+                for (k in 0 until nContours) endPts[k] = b.getShort(g + 10 + k * 2).toInt() and 0xFFFF
+                val nPts = endPts[nContours - 1] + 1
+                if (nPts <= 0) continue
+                var p = g + 10 + nContours * 2
+                if (p + 2 > data.size) continue
+                val instrLen = b.getShort(p).toInt() and 0xFFFF
+                p += 2 + instrLen
+                if (p + nPts > data.size) continue
+                val flags = ByteArray(nPts)
+                for (k in 0 until nPts) flags[k] = data[p + k]
+                p += nPts
+                val xs = IntArray(nPts)
+                var x = 0
+                for (k in 0 until nPts) {
+                    val f = flags[k].toInt() and 0xFF
+                    if (f and 0x02 != 0) {
+                        if (p >= data.size) break
+                        val dv = data[p].toInt() and 0xFF; p++
+                        x += if (f and 0x10 != 0) dv else -dv
+                    } else if (f and 0x10 == 0) {
+                        if (p + 2 > data.size) break
+                        x += b.getShort(p); p += 2
+                    }
+                    xs[k] = x
+                }
+                val ys = IntArray(nPts)
+                var y = 0
+                for (k in 0 until nPts) {
+                    val f = flags[k].toInt() and 0xFF
+                    if (f and 0x04 != 0) {
+                        if (p >= data.size) break
+                        val dv = data[p].toInt() and 0xFF; p++
+                        y += if (f and 0x20 != 0) dv else -dv
+                    } else if (f and 0x20 == 0) {
+                        if (p + 2 > data.size) break
+                        y += b.getShort(p); p += 2
+                    }
+                    ys[k] = y
+                }
+                val cs = ArrayList<List<GlyphPoint>>()
+                var st = 0
+                for (e in endPts) {
+                    val l = ArrayList<GlyphPoint>(e - st + 1)
+                    for (k in st..e) l.add(GlyphPoint(xs[k], ys[k]))
+                    cs.add(l)
+                    st = e + 1
+                }
+                out[gid] = cs
+            }
+        } catch (t: Throwable) {
+        }
+        return out
+    }
+
     fun readOwnFont(data: ByteArray): Map<Int, List<List<GlyphPoint>>> {
         val out = LinkedHashMap<Int, List<List<GlyphPoint>>>()
         try {
             val b = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN)
+            out.putAll(readGlyfByGid(data))
             val numTables = b.getShort(4).toInt() and 0xFFFF
             var cmapOff = -1
             var locaOff = -1

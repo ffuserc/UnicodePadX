@@ -271,8 +271,14 @@ object GlyphFont {
         var gxMax = 0
         var gyMax = 0
         var hasBox = false
+        var maxPoints = 0
+        var maxContours = 0
         for (cp in cps) {
             val contours = glyphs[cp] ?: emptyList()
+            var nPts = 0
+            for (ct in contours) nPts += ct.size
+            if (nPts > maxPoints) maxPoints = nPts
+            if (contours.size > maxContours) maxContours = contours.size
             for (ct in contours) for (p in ct) {
                 if (!hasBox) {
                     gxMin = p.x; gxMax = p.x; gyMin = p.y; gyMax = p.y; hasBox = true
@@ -323,10 +329,23 @@ object GlyphFont {
         hhea.u16(numGlyphs)
         val hheaBytes = hhea.toByteArray()
 
-        // maxp 0.5
+        // maxp 1.0（TrueType 轮廓必须有完整的 32 字节 maxp，0.5 只用于 CFF）
         val maxp = Buf()
-        maxp.u32(0x00005000)
+        maxp.u32(0x00010000)
         maxp.u16(numGlyphs)
+        maxp.u16(maxPoints)
+        maxp.u16(maxContours)
+        maxp.u16(0) // maxCompositePoints
+        maxp.u16(0) // maxCompositeContours
+        maxp.u16(2) // maxZones
+        maxp.u16(0) // maxTwilightPoints
+        maxp.u16(0) // maxStorage
+        maxp.u16(0) // maxFunctionDefs
+        maxp.u16(0) // maxInstructionDefs
+        maxp.u16(0) // maxStackElements
+        maxp.u16(0) // maxSizeOfInstructions
+        maxp.u16(0) // maxComponentElements
+        maxp.u16(0) // maxComponentDepth
         val maxpBytes = maxp.toByteArray()
 
         // hmtx
@@ -438,8 +457,10 @@ object GlyphFont {
         val b = Buf()
         b.u16(0) // version
         b.u16(2) // numTables
-        b.u16(3); b.u16(1); b.u32(12)          // format 4, platform 3/1
-        b.u16(3); b.u16(10); b.u32(12 + f4.size) // format 12, platform 3/10
+        // cmap 头 = 4 字节（version+numTables），再加 2 条 8 字节编码记录 = 20
+        val sub4 = 20
+        b.u16(3); b.u16(1); b.u32(sub4)               // format 4, platform 3/1
+        b.u16(3); b.u16(10); b.u32(sub4 + f4.size)     // format 12, platform 3/10
         b.bytes(f4)
         b.bytes(f12)
         return b.toByteArray()

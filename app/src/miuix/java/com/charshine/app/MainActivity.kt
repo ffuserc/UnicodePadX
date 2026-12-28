@@ -1523,6 +1523,13 @@ private fun MiuixCharMapPage(
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("font/ttf")) { uri ->
         if (uri != null) {
             try {
+                // 导出前用最新生成器重写一次：旧版本写出的 custom.ttf 里 cmap 偏移是错的，直接复制还是打不开
+                val all = LinkedHashMap<Int, List<List<GlyphPoint>>>()
+                all.putAll(customGlyphs.toMap())
+                if (all.isNotEmpty()) {
+                    customFontFile.parentFile?.mkdirs()
+                    customFontFile.writeBytes(GlyphFont.buildFont(all))
+                }
                 ctx.contentResolver.openOutputStream(uri)?.use { out ->
                     out.write(customFontFile.readBytes())
                 }

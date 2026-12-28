@@ -1520,22 +1520,51 @@ private fun MiuixCharMapPage(
     }
     val customFontFile = remember { File(ctx.filesDir, "glyphs/custom.ttf") }
     val tf = remember(font?.id) { fontStore.typeface(font) }
+    // 当前字体若是导入/内置字体，就把它的完整字形 + 当前字体名下的手绘字形合并导出；
+    // 只有系统字体（没有字体文件）才退回到“只导出自己手绘的”小字体。
+    fun buildExportFont(): ByteArray {
+        val base = font
+        val baseBytes: ByteArray? = try {
+            when {
+                base == null || base.isSystem -> null
+                base.file != null -> base.file.readBytes()
+                base.asset != null -> ctx.assets.open(base.asset).use { it.readBytes() }
+                else -> null
+            }
+        } catch (t: Throwable) {
+            null
+        }
+        val mine = HashMap<Int, List<List<GlyphPoint>>>()
+        for (cp in customCps) {
+            if (customOwners[cp] == base?.id) customGlyphs[cp]?.let { mine[cp] = it }
+        }
+        if (baseBytes != null) {
+            if (mine.isEmpty()) return baseBytes
+            return FontMerge.merge(baseBytes, mine) ?: baseBytes
+        }
+        val all = LinkedHashMap<Int, List<List<GlyphPoint>>>()
+        all.putAll(customGlyphs.toMap())
+        if (all.isEmpty()) return ByteArray(0)
+        customFontFile.parentFile?.mkdirs()
+        customFontFile.writeBytes(GlyphFont.buildFont(all))
+        return customFontFile.readBytes()
+    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("font/ttf")) { uri ->
         if (uri != null) {
-            try {
-                // 导出前用最新生成器重写一次：旧版本写出的 custom.ttf 里 cmap 偏移是错的，直接复制还是打不开
-                val all = LinkedHashMap<Int, List<List<GlyphPoint>>>()
-                all.putAll(customGlyphs.toMap())
-                if (all.isNotEmpty()) {
-                    customFontFile.parentFile?.mkdirs()
-                    customFontFile.writeBytes(GlyphFont.buildFont(all))
+            blockScope.launch {
+                try {
+                    val bytes = withContext(Dispatchers.IO) { buildExportFont() }
+                    if (bytes.isEmpty()) {
+                        Toast.makeText(ctx, "没有可导出的字体", Toast.LENGTH_SHORT).show()
+                    } else {
+                        withContext(Dispatchers.IO) {
+                            ctx.contentResolver.openOutputStream(uri)?.use { out -> out.write(bytes) }
+                        }
+                        Toast.makeText(ctx, "已下载字体：${uri.lastPathSegment}（${bytes.size / 1024} KB）", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (t: Throwable) {
+                    Toast.makeText(ctx, "导出失败：${t.message}", Toast.LENGTH_SHORT).show()
                 }
-                ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(customFontFile.readBytes())
-                }
-                Toast.makeText(ctx, "已下载字体：${uri.lastPathSegment}", Toast.LENGTH_SHORT).show()
-            } catch (t: Throwable) {
-                Toast.makeText(ctx, "导出失败：${t.message}", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1636,10 +1665,13 @@ private fun MiuixCharMapPage(
                 }
                 androidx.compose.material3.FilledTonalButton(
                     onClick = {
-                        if (!customFontFile.exists()) {
+                        val base = font
+                        val hasBase = base != null && !base.isSystem && (base.file != null || base.asset != null)
+                        if (!hasBase && !customFontFile.exists()) {
                             Toast.makeText(ctx, "还没有手绘/拼字，没有可下载的字体", Toast.LENGTH_SHORT).show()
                         } else {
-                            exportLauncher.launch("UnicodePadX-created.ttf")
+                            val name = if (hasBase) base!!.label + ".ttf" else "UnicodePadX-created.ttf"
+                            exportLauncher.launch(name)
                         }
                     },
                     shape = RoundedCornerShape(22.dp),
